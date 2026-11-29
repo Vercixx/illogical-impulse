@@ -27,7 +27,8 @@ FocusScope {
 
     function run(lockAction, action) {
         const guarded = root.lockContext && lockAction !== undefined
-            && (Config.options.lock.security.requirePasswordToPower || lockAction === LockContext.ActionEnum.RebootWindows);
+            && (Config.options.lock.security.requirePasswordToPower
+                || (lockAction === LockContext.ActionEnum.RebootWindows && !Session.windowsBootWithoutPassword));
         if (guarded) {
             root.lockContext.targetAction = lockAction;
             root.closed();

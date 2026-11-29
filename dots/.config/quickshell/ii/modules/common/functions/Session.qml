@@ -10,12 +10,8 @@ Singleton {
 
     property string windowsBootEntryId: ""
     readonly property bool windowsBootEntryAvailable: windowsBootEntryId !== ""
-
-    function closeAllWindows() {
-        HyprlandData.windowList.map(w => w.pid).forEach(pid => {
-            Quickshell.execDetached(["kill", pid]);
-        });
-    }
+    readonly property string windowsBootHelper: "/usr/local/libexec/ii-windows-boot"
+    property bool windowsBootWithoutPassword: false
 
     function changePassword() {
         Quickshell.execDetached(["bash", "-c", `${Config.options.apps.changePassword}`]);
@@ -35,8 +31,8 @@ Singleton {
     }
 
     function logout() {
-        closeAllWindows();
-        Quickshell.execDetached(["pkill", "-i", "Hyprland"]);
+        const script = FileUtils.trimFileProtocol(Directories.config) + "/hypr/hyprland/scripts/power_fade.py";
+        Quickshell.execDetached(["python3", script, "logout", "pkill", "-i", "Hyprland"]);
     }
 
     function launchTaskManager() {
@@ -48,28 +44,24 @@ Singleton {
     }
 
     function poweroff() {
-        closeAllWindows();
         Quickshell.execDetached(["bash", "-c", `systemctl poweroff || loginctl poweroff`]);
     }
 
     function reboot() {
-        closeAllWindows();
         Quickshell.execDetached(["bash", "-c", `reboot || loginctl reboot`]);
     }
 
     function rebootToFirmware() {
-        closeAllWindows();
         Quickshell.execDetached(["bash", "-c", `systemctl reboot --firmware-setup || loginctl reboot --firmware-setup`]);
     }
 
     function refreshWindowsBootEntry() {
-        windowsBootEntryProc.running = false;
         windowsBootEntryProc.running = true;
+        windowsBootAccessProc.running = true;
     }
 
     function rebootToWindows() {
         if (!windowsBootEntryAvailable) return;
-        setWindowsBootEntryProc.running = false;
         setWindowsBootEntryProc.running = true;
     }
 
@@ -79,18 +71,28 @@ Singleton {
         command: ["bash", "-c", "command -v efibootmgr >/dev/null 2>&1 && efibootmgr 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: {
-                const enabledEntry = text.match(/^Boot([0-9A-Fa-f]{4})\*\s+Windows Boot Manager/mi);
-                const disabledEntry = text.match(/^Boot([0-9A-Fa-f]{4})\s+Windows Boot Manager/mi);
+                const enabledEntry = text.match(/^Boot([0-9A-Fa-f]{4})\*[ \t]+Windows Boot Manager(?:\t|$)/mi);
+                const disabledEntry = text.match(/^Boot([0-9A-Fa-f]{4})[ \t]+Windows Boot Manager(?:\t|$)/mi);
                 root.windowsBootEntryId = enabledEntry ? enabledEntry[1] : (disabledEntry ? disabledEntry[1] : "");
             }
         }
     }
 
     Process {
-        id: setWindowsBootEntryProc
-        command: ["bash", "-c", `pkexec efibootmgr --bootnext ${root.windowsBootEntryId}`]
+        id: windowsBootAccessProc
+        running: true
+        command: ["sh", "-c", 'test -x "$1" && pkcheck --action-id org.illogical-impulse.windows-boot --process "$$"', "sh", root.windowsBootHelper]
         onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0) return;
+            root.windowsBootWithoutPassword = exitStatus === 0 && exitCode === 0;
+        }
+    }
+
+    Process {
+        id: setWindowsBootEntryProc
+        command: root.windowsBootWithoutPassword ? ["pkexec", root.windowsBootHelper, root.windowsBootEntryId]
+                                                : ["pkexec", "efibootmgr", "--bootnext", root.windowsBootEntryId]
+        onExited: (exitCode, exitStatus) => {
+            if (exitStatus !== 0 || exitCode !== 0) return;
             root.reboot();
         }
     }

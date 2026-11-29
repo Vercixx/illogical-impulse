@@ -1,0 +1,8 @@
+#!/bin/bash
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+
+[[ $# == 1 && $1 =~ ^[[:xdigit:]]{4}$ ]] || exit 1
+entries=$(efibootmgr) || exit 1
+windows_entry="^Boot$1[*]?[[:blank:]]+Windows Boot Manager("$'\t'"|$)"
+grep -Eiq "$windows_entry" <<< "$entries" || exit 1
+efibootmgr --bootnext "$1"

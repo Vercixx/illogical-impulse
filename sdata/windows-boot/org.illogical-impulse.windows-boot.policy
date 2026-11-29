@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="org.illogical-impulse.windows-boot">
+    <description>Select Windows for the next boot</description>
+    <description xml:lang="ru">Выбрать Windows для следующей загрузки</description>
+    <message>Authentication is required to select Windows for the next boot.</message>
+    <message xml:lang="ru">Чтобы выбрать Windows для следующей загрузки, подтвердите свою личность.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/ii-windows-boot</annotate>
+  </action>
+</policyconfig>

@@ -72,9 +72,11 @@ Scope {
             } else if (targetAction == LockContext.ActionEnum.RebootFirmware) {
                 Session.rebootToFirmware();
                 return;
+            } else if (targetAction == LockContext.ActionEnum.RebootWindows) {
+                Session.rebootToWindows();
+                if (Session.windowsBootWithoutPassword) return;
+                // The interactive fallback needs the polkit dialog after unlock.
             }
-            // pkexec needs the polkit dialog, which can't show over the lock
-            if (targetAction == LockContext.ActionEnum.RebootWindows) Session.rebootToWindows();
 
             // Unlock the keyring if configured to do so
             if (Config.options.lock.security.unlockKeyring) root.unlockKeyring(); // Async

@@ -117,6 +117,9 @@ deletion_prompt "$empty_dir_listfile"
 ##############################################################################################################################
 
 printf "${STY_CYAN}Undo install step 2...\n${STY_RST}"
+if [[ -e /usr/local/libexec/ii-windows-boot || -e /usr/share/polkit-1/actions/org.illogical-impulse.windows-boot.policy ]]; then
+  v sudo rm -f /usr/share/polkit-1/actions/org.illogical-impulse.windows-boot.policy /usr/local/libexec/ii-windows-boot
+fi
 user=$(whoami)
 warn_undo_break_system(){
   printf "${STY_YELLOW}WARNING: The command below could break your system functionality. If you are unsure about it, just skip the command.${STY_RST}\n"
