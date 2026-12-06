@@ -34,6 +34,7 @@ ShellRoot {
         Wallpapers.load()
         Updates.load()
         DebugLog.load()
+        TimerService.refreshCountdown()
     }
 
 

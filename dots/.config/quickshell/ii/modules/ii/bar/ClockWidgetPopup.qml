@@ -1,75 +1,69 @@
+pragma ComponentBehavior: Bound
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.ii.sidebarRight
 import qs.services
 import QtQuick
 import QtQuick.Layouts
-import qs.modules.ii.sidebarRight.calendar
 
 BarDrawer {
     id: root
-    property string formattedDate: Qt.locale().toString(DateTime.clock.date, "dddd, MMMM dd, yyyy")
-    property string formattedTime: DateTime.time
-    property string formattedUptime: DateTime.uptime
-    property string todosSection: getUpcomingTodos()
 
-    function getUpcomingTodos() {
-        const unfinishedTodos = Todo.list.filter(function (item) {
-            return !item.done;
-        });
-        if (unfinishedTodos.length === 0) {
-            return Translation.tr("No pending tasks");
-        }
-
-        // Limit to first 5 todos to keep popup manageable
-        const limitedTodos = unfinishedTodos.slice(0, 5);
-        let todoText = limitedTodos.map(function (item, index) {
-            return `  ${index + 1}. ${item.content}`;
-        }).join('\n');
-
-        if (unfinishedTodos.length > 5) {
-            todoText += `\n  ${Translation.tr("... and %1 more").arg(unfinishedTodos.length - 5)}`;
-        }
-
-        return todoText;
+    readonly property date today: DateTime.clock.date
+    readonly property int unfinishedCount: Todo.list.filter(task => !task.done).length
+    readonly property int completedToday: {
+        const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+        const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+        return Todo.list.filter(task => task.done && task.completedAt >= start && task.completedAt < end).length;
+    }
+    readonly property int weekNumber: {
+        const thursday = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+        thursday.setUTCDate(thursday.getUTCDate() + 3 - (thursday.getUTCDay() + 6) % 7);
+        const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+        return Math.floor((thursday.getTime() - yearStart) / 604800000) + 1;
     }
 
-    controls: Component {
-        CalendarWidget {}
-    }
+    acceptsKeyboard: true
+    infoWhenPinned: false
 
     ColumnLayout {
-        id: columnLayout
-        anchors.centerIn: parent
         spacing: 4
 
-        StyledPopupHeaderRow {
-            icon: "calendar_month"
-            label: root.formattedDate
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            text: DateTime.time
+            font.family: Appearance.font.family.numbers
+            font.pixelSize: 36
+        }
+
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            text: DateTime.longDate
+            font.pixelSize: Appearance.font.pixelSize.large
+        }
+
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            color: Appearance.colors.colSubtext
+            text: Translation.tr("Week %1").arg(root.weekNumber)
         }
 
         StyledPopupValueRow {
-            icon: "timelapse"
-            label: Translation.tr("System uptime:")
-            value: root.formattedUptime
-        }
-
-        // Tasks
-        Column {
-            spacing: 0
             Layout.fillWidth: true
-
-            StyledPopupValueRow {
-                icon: "checklist"
-                label: Translation.tr("To Do:")
-                value: ""
-            }
-
-            StyledText {
-                horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.Wrap
-                color: Appearance.colors.colOnSurfaceVariant
-                text: root.todosSection
-            }
+            icon: "checklist"
+            label: Translation.tr("Unfinished tasks")
+            value: String(root.unfinishedCount)
         }
+
+        StyledPopupValueRow {
+            Layout.fillWidth: true
+            icon: "today"
+            label: Translation.tr("Today")
+            value: Translation.tr("%1 completed · %2 remaining").arg(root.completedToday).arg(root.unfinishedCount)
+        }
+    }
+
+    controls: ClockTools {
+        width: 420
     }
 }

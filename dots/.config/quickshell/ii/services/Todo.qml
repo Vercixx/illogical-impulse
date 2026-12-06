@@ -31,8 +31,9 @@ Singleton {
     }
 
     function markDone(index) {
-        if (index >= 0 && index < list.length) {
+        if (index >= 0 && index < list.length && !list[index].done) {
             list[index].done = true
+            list[index].completedAt = Date.now()
             // Reassign to trigger onListChanged
             root.list = list.slice(0)
             todoFileView.setText(JSON.stringify(root.list))
@@ -42,6 +43,7 @@ Singleton {
     function markUnfinished(index) {
         if (index >= 0 && index < list.length) {
             list[index].done = false
+            delete list[index].completedAt
             // Reassign to trigger onListChanged
             root.list = list.slice(0)
             todoFileView.setText(JSON.stringify(root.list))

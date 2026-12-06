@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import qs.modules.common
 
 // Loads one bar module and hands it this object as `host` for bar context.
@@ -24,12 +23,6 @@ Item {
     readonly property bool fills: loader.item?.fillsSpace ?? false
     // Framed modules draw their own button background, which already sits at the content inset
     readonly property real padding: (segmented ? 5 : 0) + (BarModules.byId(moduleId)?.framed ? 0 : 5)
-    readonly property Item neck: segmented ? root : group
-    readonly property bool drawerOpen: {
-        const w = root.QsWindow.window;
-        return [w?.activeDrawer, w?.closingDrawer].some(d => d?.neck === root && (d.open || d.closing));
-    }
-    readonly property color neckColor: segment.color
 
     visible: available
     Layout.fillWidth: vertical || fills
@@ -44,9 +37,7 @@ Item {
     onVerticalChanged: load()
 
     BarPill {
-        id: segment
         visible: root.segmented
-        drawerOpen: root.drawerOpen
         baseColor: root.bar.traits.strip ? Appearance.colors.colLayer1 : Appearance.colors.colLayer1Base
         startRadius: root.group.firstShownIndex === root.index ? Appearance.rounding.full : Appearance.rounding.unsharpenmore
         endRadius: root.group.lastShownIndex === root.index ? Appearance.rounding.full : Appearance.rounding.unsharpenmore

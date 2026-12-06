@@ -8,108 +8,48 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 
-PopupWindow {
+FocusScope {
     id: root
     required property QsMenuHandle trayItemMenuHandle
-    property string trayItemId: ""
-    property real popupBackgroundMargin: 0
+    required property string trayItemId
+    property var backAction: null
 
-    signal menuClosed
-    signal menuOpened(qsWindow: var) // Correct type is QsWindow, but QML does not like that
+    signal dismissed
 
-    color: "transparent"
-    property real padding: Appearance.sizes.elevationMargin
+    implicitHeight: stackView.currentItem?.implicitHeight ?? 0
+    implicitWidth: stackView.currentItem?.implicitWidth ?? 0
 
-    implicitHeight: {
-        let result = 0;
-        for (let child of stackView.children) {
-            result = Math.max(child.implicitHeight, result);
-        }
-        return result + popupBackground.padding * 2 + root.padding * 2;
-    }
-    implicitWidth: {
-        let result = 0;
-        for (let child of stackView.children) {
-            result = Math.max(child.implicitWidth, result);
-        }
-        return result + popupBackground.padding * 2 + root.padding * 2;
-    }
+    Component.onCompleted: forceActiveFocus()
 
-    function open() {
-        root.visible = true;
-        root.menuOpened(root);
-    }
-
-    function close() {
-        root.visible = false;
-        while (stackView.depth > 1)
+    function goBack() {
+        if (stackView.depth > 1)
             stackView.pop();
-        root.menuClosed();
+        else if (root.backAction)
+            root.backAction();
+    }
+
+    Keys.onEscapePressed: {
+        if (stackView.depth > 1)
+            goBack();
+        else
+            dismissed();
     }
 
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.BackButton | Qt.RightButton
-        onPressed: event => {
-            if ((event.button === Qt.BackButton || event.button === Qt.RightButton) && stackView.depth > 1)
-                stackView.pop();
-        }
+        onPressed: root.goBack()
 
-        StyledRectangularShadow {
-            target: popupBackground
-            opacity: popupBackground.opacity
-        }
+        StackView {
+            id: stackView
+            anchors.fill: parent
+            pushEnter: NoAnim {}
+            pushExit: NoAnim {}
+            popEnter: NoAnim {}
+            popExit: NoAnim {}
 
-        Rectangle {
-            id: popupBackground
-            readonly property real padding: 4
-            anchors {
-                left: parent.left
-                right: parent.right
-                verticalCenter: BarOptions.vertical ? parent.verticalCenter : undefined
-                top: BarOptions.vertical ? undefined : BarOptions.bottom ? undefined : parent.top
-                bottom: BarOptions.vertical ? undefined : BarOptions.bottom ? parent.bottom : undefined
-                margins: root.padding
-            }
-
-            color: Appearance.colors.colLayer0
-            radius: Appearance.rounding.windowRounding
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
-            clip: true
-
-            opacity: 0
-            Component.onCompleted: opacity = 1
-            implicitWidth: stackView.implicitWidth + popupBackground.padding * 2
-            implicitHeight: stackView.implicitHeight + popupBackground.padding * 2
-
-            Behavior on opacity {
-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-            }
-            Behavior on implicitHeight {
-                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
-            }
-            Behavior on implicitWidth {
-                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
-            }
-
-            StackView {
-                id: stackView
-                anchors {
-                    fill: parent
-                    margins: popupBackground.padding
-                }
-                pushEnter: NoAnim {}
-                pushExit: NoAnim {}
-                popEnter: NoAnim {}
-                popExit: NoAnim {}
-
-                implicitWidth: currentItem.implicitWidth
-                implicitHeight: currentItem.implicitHeight
-
-                initialItem: SubMenu {
-                    handle: root.trayItemMenuHandle
-                }
+            initialItem: SubMenu {
+                handle: root.trayItemMenuHandle
             }
         }
     }
@@ -134,7 +74,6 @@ PopupWindow {
         Component.onCompleted: shown = true
         StackView.onActivating: shown = true
         StackView.onDeactivating: shown = false
-        StackView.onRemoved: destroy()
 
         QsMenuOpener {
             id: menuOpener
@@ -145,16 +84,16 @@ PopupWindow {
 
         Loader {
             Layout.fillWidth: true
-            visible: submenu.isSubMenu
+            visible: submenu.isSubMenu || (stackView.depth === 1 && root.backAction !== null)
             active: visible
             sourceComponent: RippleButton {
                 id: backButton
-                buttonRadius: popupBackground.radius - popupBackground.padding
+                buttonRadius: Appearance.rounding.small
                 horizontalPadding: 12
                 implicitWidth: contentItem.implicitWidth + horizontalPadding * 2
                 implicitHeight: 36
 
-                downAction: () => stackView.pop()
+                downAction: () => root.goBack()
 
                 contentItem: RowLayout {
                     anchors {
@@ -178,7 +117,7 @@ PopupWindow {
         }
         RippleButton {
             id: pinEntry
-            buttonRadius: popupBackground.radius - popupBackground.padding
+            buttonRadius: Appearance.rounding.small
             horizontalPadding: 12
             implicitWidth: contentItem.implicitWidth + horizontalPadding * 2
             implicitHeight: 36
@@ -186,8 +125,12 @@ PopupWindow {
             Layout.bottomMargin: 0
             Layout.fillWidth: true
 
-            visible: root.trayItemId !== undefined && root.trayItemId.length > 0 && stackView.depth === 1
-            releaseAction: () => TrayService.togglePin(root.trayItemId);
+            visible: root.trayItemId.length > 0 && !submenu.isSubMenu
+            releaseAction: () => {
+                const id = root.trayItemId;
+                root.dismissed();
+                TrayService.togglePin(id);
+            }
 
             contentItem: RowLayout {
                 anchors {
@@ -242,14 +185,14 @@ PopupWindow {
                 forceSpecialInteractionColumn: menuEntriesRepeater.specialInteractionColumnNeeded
                 menuEntry: modelData
 
-                buttonRadius: popupBackground.radius - popupBackground.padding
+                buttonRadius: Appearance.rounding.small
 
-                onDismiss: root.close()
+                onDismiss: root.dismissed()
                 onOpenSubmenu: handle => {
-                    stackView.push(subMenuComponent.createObject(null, {
+                    stackView.push(subMenuComponent, {
                         handle: handle,
                         isSubMenu: true
-                    }));
+                    });
                 }
             }
         }

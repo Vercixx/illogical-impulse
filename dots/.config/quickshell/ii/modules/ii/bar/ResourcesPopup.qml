@@ -1,277 +1,269 @@
+pragma ComponentBehavior: Bound
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.services
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import Quickshell.Io
-import Qt5Compat.GraphicalEffects
 
 BarDrawer {
     id: root
+    infoWhenPinned: false
+
+    function percentage(value) {
+        return value == null ? "—" : Math.round(value) + "%";
+    }
+
+    function bytes(value) {
+        if (value == null)
+            return "—";
+        const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+        const scale = value > 0 ? Math.min(units.length - 1, Math.max(0, Math.floor(Math.log(value) / Math.log(1024)))) : 0;
+        return (value / Math.pow(1024, scale)).toLocaleString(Qt.locale(), "f", scale > 0 ? 1 : 0) + " " + units[scale];
+    }
+
+    function pair(used, total) {
+        return used == null || total == null ? "—" : bytes(used) + " / " + bytes(total);
+    }
+
+    function temperature(value) {
+        return value == null ? "—" : Math.round(value) + " °C";
+    }
+
+    ColumnLayout {
+        spacing: 4
+        StyledPopupValueRow {
+            Layout.fillWidth: true
+            icon: "developer_board"
+            label: "CPU"
+            value: root.percentage(ResourceUsage.cpuUsage * 100)
+        }
+        StyledPopupValueRow {
+            Layout.fillWidth: true
+            icon: "memory"
+            label: "RAM"
+            value: root.percentage(ResourceUsage.memoryUsedPercentage * 100)
+        }
+        StyledPopupValueRow {
+            Layout.fillWidth: true
+            visible: ResourceUsage.swapUsed > 0
+            icon: "swap_horiz"
+            label: Translation.tr("Swap")
+            value: root.percentage(ResourceUsage.swapUsedPercentage * 100)
+        }
+    }
 
     controls: Component {
         ColumnLayout {
             id: details
-            spacing: 8
-            implicitWidth: 340
 
-            property string loadAverage: "--"
-            property string processes: "--"
-            property string cpuModel: ""
-            property string disk: "--"
-            property list<var> topProcesses: []
+            width: 440
+            spacing: 8
+            readonly property bool collecting: root.open && root.pinned
+            property var sample: null
+            property bool failed: false
+            property int generation: 0
 
             function refresh() {
-                loadavgFile.reload();
-                const fields = loadavgFile.text().trim().split(/\s+/);
-                if (fields.length >= 4) {
-                    details.loadAverage = fields.slice(0, 3).join("  ");
-                    details.processes = Translation.tr("%1 running of %2").arg(fields[3].split("/")[0]).arg(fields[3].split("/")[1]);
-                }
-                if (!statusProc.running)
-                    statusProc.running = true;
+                if (!collecting || sampler.running || tabs.currentIndex < 0)
+                    return;
+                sampler.generation = generation;
+                sampler.command = ["timeout", "-k", "1s", "4s", "python3", Directories.scriptPath + "/resources/sample.py",
+                    ["hardware", "processes", "io"][tabs.currentIndex]];
+                sampler.running = true;
             }
 
+            onCollectingChanged: generation++
+            onSampleChanged: Qt.callLater(details.ensurePolished)
+
             Timer {
-                interval: Config.options?.resources?.updateInterval ?? 3000
-                running: true
+                interval: Math.max(500, Config.options.resources.updateInterval)
+                running: details.collecting
                 repeat: true
                 triggeredOnStart: true
                 onTriggered: details.refresh()
             }
-            FileView {
-                id: loadavgFile
-                path: "/proc/loadavg"
-            }
-            FileView {
-                path: "/proc/cpuinfo"
-                onLoaded: details.cpuModel = (text().match(/model name\s*:\s*(.+)/)?.[1] ?? "").trim()
-            }
+
             Process {
-                id: statusProc
-                environment: ({
-                    LANG: "C",
-                    LC_ALL: "C"
-                })
-                // The second top sample measures the last 0.3 s; the first one averages since each process started
-                command: ["bash", "-c", "df -B1 --output=used,size / | tail -1; top -b -n 2 -d 0.3 -o %CPU -w 512 | awk '/^ *PID/{n++; next} n==2' | grep -v ' top$' | head -5"]
-                stdout: StdioCollector {
-                    onStreamFinished: {
-                        const lines = text.trim().split("\n");
-                        const disk = (lines.shift() ?? "").trim().split(/\s+/).map(Number);
-                        if (disk.length === 2 && disk[1] > 0)
-                            details.disk = `${(disk[0] / 1e9).toFixed(0)} / ${(disk[1] / 1e9).toFixed(0)} GB`;
-                        details.topProcesses = lines.map(line => line.trim().split(/\s+/)).filter(f => f.length >= 12).map(f => ({
-                            name: f.slice(11).join(" "),
-                            cpu: Number(f[8])
-                        }));
+                id: sampler
+                property int generation: -1
+                stdout: StdioCollector { id: output }
+
+                onExited: exitCode => {
+                    if (!details.collecting)
+                        return;
+                    if (generation !== details.generation) {
+                        Qt.callLater(details.refresh);
+                        return;
                     }
+                    if (exitCode === 0) {
+                        try {
+                            details.sample = JSON.parse(output.text);
+                            details.failed = false;
+                            return;
+                        } catch (error) {
+                            console.warn("[Resources] " + error.message);
+                        }
+                    }
+                    details.failed = true;
                 }
             }
 
-            component HistoryGraph: Rectangle {
-                id: graphTile
-                required property string label
-                required property real value
-                required property list<real> history
+            SecondaryTabBar {
+                id: tabs
+                onCurrentIndexChanged: {
+                    details.generation++;
+                    details.sample = null;
+                    details.failed = false;
+                    Qt.callLater(details.refresh);
+                }
+
+                SecondaryTabButton { buttonText: Translation.tr("Hardware") }
+                SecondaryTabButton { buttonText: Translation.tr("Processes") }
+                SecondaryTabButton { buttonText: Translation.tr("Network and storage") }
+            }
+
+            StyledText {
                 Layout.fillWidth: true
-                implicitHeight: 44
-                radius: Appearance.rounding.verysmall
-                color: Appearance.colors.colSecondaryContainer
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: graphTile.width
-                        height: graphTile.height
-                        radius: graphTile.radius
-                    }
-                }
-                Graph {
-                    anchors.fill: parent
-                    values: graphTile.history
-                    points: ResourceUsage.historyLength
-                    alignment: Graph.Alignment.Right
-                }
-                StyledText {
-                    anchors {
-                        left: parent.left
-                        top: parent.top
-                        margins: 6
-                    }
-                    font.pixelSize: Appearance.font.pixelSize.smaller
-                    color: Appearance.colors.colOnSecondaryContainer
-                    text: graphTile.label
-                }
-                StyledText {
-                    anchors {
-                        right: parent.right
-                        top: parent.top
-                        margins: 6
-                    }
-                    width: Math.ceil(implicitWidth)
-                    horizontalAlignment: Text.AlignRight
-                    font.pixelSize: Appearance.font.pixelSize.smaller
-                    color: Appearance.colors.colOnSecondaryContainer
-                    text: `${Math.round(graphTile.value * 100)}%`
+                visible: details.failed || details.sample === null
+                text: details.failed ? Translation.tr("Resource readings unavailable") : Translation.tr("Collecting readings…")
+                color: Appearance.colors.colSubtext
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            MetricSection {
+                visible: tabs.currentIndex === 0 && details.sample !== null
+                icon: "developer_board"
+                title: "CPU"
+                rows: [
+                    {label: Translation.tr("Temperature"), value: root.temperature(details.sample?.processor?.temperature)},
+                    {label: Translation.tr("Frequency"), value: details.sample?.processor?.frequency == null
+                        ? "—" : (details.sample.processor.frequency / 1000).toLocaleString(Qt.locale(), "f", 2) + " GHz"}
+                ]
+            }
+
+            Repeater {
+                model: tabs.currentIndex === 0 ? (details.sample?.gpus ?? []) : []
+                MetricSection {
+                    required property var modelData
+                    icon: "videogame_asset"
+                    title: modelData.name
+                    rows: [
+                        {label: Translation.tr("GPU utilization"), value: root.percentage(modelData.usage)},
+                        {label: Translation.tr("Temperature"), value: root.temperature(modelData.temperature)},
+                        {label: Translation.tr("VRAM"), value: root.pair(modelData.used, modelData.total)}
+                    ]
                 }
             }
 
-            HistoryGraph {
-                label: "CPU"
-                value: ResourceUsage.cpuUsage
-                history: ResourceUsage.cpuUsageHistory
-            }
-            HistoryGraph {
-                label: "RAM"
-                value: ResourceUsage.memoryUsedPercentage
-                history: ResourceUsage.memoryUsageHistory
-            }
-            HistoryGraph {
-                visible: ResourceUsage.swapTotal > 0
-                label: "Swap"
-                value: ResourceUsage.swapUsedPercentage
-                history: ResourceUsage.swapUsageHistory
+            MetricSection {
+                visible: tabs.currentIndex === 0 && details.sample !== null && (details.sample.gpus ?? []).length === 0
+                icon: "videogame_asset"
+                title: "GPU"
+                rows: [{label: Translation.tr("Sensor readings unavailable"), value: ""}]
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                StyledPopupValueRow {
-                    Layout.fillWidth: true
-                    visible: details.cpuModel !== ""
-                    icon: "developer_board"
-                    label: Translation.tr("Model:")
-                    value: details.cpuModel
-                }
-                StyledPopupValueRow {
-                    Layout.fillWidth: true
-                    icon: "speed"
-                    label: Translation.tr("Load average:")
-                    value: details.loadAverage
-                }
-                StyledPopupValueRow {
-                    Layout.fillWidth: true
-                    icon: "account_tree"
-                    label: Translation.tr("Processes:")
-                    value: details.processes
-                }
-                StyledPopupValueRow {
-                    Layout.fillWidth: true
-                    icon: "timelapse"
-                    label: Translation.tr("System uptime:")
-                    value: DateTime.uptime
-                }
-                StyledPopupValueRow {
-                    Layout.fillWidth: true
-                    icon: "hard_drive"
-                    label: Translation.tr("Disk:")
-                    value: details.disk
-                }
+            MetricSection {
+                visible: tabs.currentIndex === 0 && details.sample !== null
+                icon: "hard_drive"
+                title: Translation.tr("SSD temperature")
+                rows: (details.sample?.ssds ?? []).map(drive => ({label: drive.name, value: root.temperature(drive.value)}))
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: details.topProcesses.length > 0
-                spacing: 4
-                StyledPopupHeaderRow {
-                    icon: "bar_chart"
-                    label: Translation.tr("Top processes")
-                }
-                Repeater {
-                    model: details.topProcesses
-                    delegate: StyledPopupValueRow {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        icon: "memory"
-                        label: modelData.name
-                        value: `${modelData.cpu.toFixed(1)}%`
-                    }
-                }
+            MetricSection {
+                visible: tabs.currentIndex === 0 && (details.sample?.fans?.length ?? 0) > 0
+                icon: "mode_fan"
+                title: Translation.tr("Fans")
+                rows: (details.sample?.fans ?? []).map(fan => ({label: fan.name, value: fan.value + " RPM"}))
             }
-        }
-    }
 
-    // Helper function to format KB to GB
-    function formatKB(kb) {
-        return (kb / (1024 * 1024)).toFixed(1) + " GB";
-    }
+            MetricSection {
+                visible: tabs.currentIndex === 1 && details.sample !== null
+                icon: "developer_board"
+                title: Translation.tr("Top CPU processes")
+                rows: (details.sample?.cpu ?? []).map(process => ({
+                    label: process.name, value: process.value.toLocaleString(Qt.locale(), "f", 1) + "%"
+                }))
+            }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 12
-
-        Column {
-            anchors.top: parent.top
-            spacing: 8
-
-            StyledPopupHeaderRow {
+            MetricSection {
+                visible: tabs.currentIndex === 1 && details.sample !== null
                 icon: "memory"
-                label: "RAM"
+                title: Translation.tr("Top memory processes")
+                rows: (details.sample?.memory ?? []).map(process => ({label: process.name, value: root.bytes(process.value)}))
             }
-            Column {
-                spacing: 4
-                StyledPopupValueRow {
-                    icon: "clock_loader_60"
-                    label: Translation.tr("Used:")
-                    value: root.formatKB(ResourceUsage.memoryUsed)
-                }
-                StyledPopupValueRow {
-                    icon: "check_circle"
-                    label: Translation.tr("Free:")
-                    value: root.formatKB(ResourceUsage.memoryFree)
-                }
-                StyledPopupValueRow {
-                    icon: "empty_dashboard"
-                    label: Translation.tr("Total:")
-                    value: root.formatKB(ResourceUsage.memoryTotal)
-                }
+
+            RippleButtonWithIcon {
+                visible: tabs.currentIndex === 1
+                Layout.alignment: Qt.AlignRight
+                mainText: Translation.tr("Open system monitor")
+                materialIcon: "open_in_new"
+                onClicked: Session.launchTaskManager()
+            }
+
+            MetricSection {
+                visible: tabs.currentIndex === 2 && details.sample !== null
+                icon: "swap_vert"
+                title: Translation.tr("Network")
+                rows: (details.sample?.network ?? []).map(link => ({
+                    label: link.name, value: "↓ " + root.bytes(link.in) + "/s   ↑ " + root.bytes(link.out) + "/s"
+                }))
+            }
+
+            MetricSection {
+                visible: tabs.currentIndex === 2 && details.sample !== null
+                icon: "hard_drive"
+                title: Translation.tr("Disk activity")
+                rows: (details.sample?.disks ?? []).map(disk => ({
+                    label: disk.name, value: Translation.tr("Read %1/s · Write %2/s").arg(root.bytes(disk.in)).arg(root.bytes(disk.out))
+                }))
+            }
+
+            MetricSection {
+                visible: tabs.currentIndex === 2 && details.sample !== null
+                icon: "storage"
+                title: Translation.tr("Storage")
+                rows: (details.sample?.mounts ?? []).map(mount => ({
+                    label: mount.name, value: root.pair(mount.used, mount.total) + " · " + root.percentage(mount.used / mount.total * 100)
+                }))
             }
         }
+    }
 
-        Column {
-            visible: ResourceUsage.swapTotal > 0
-            anchors.top: parent.top
-            spacing: 8
+    component MetricSection: ColumnLayout {
+        id: section
+        required property string title
+        required property string icon
+        required property var rows
+        Layout.fillWidth: true
+        spacing: 4
 
-            StyledPopupHeaderRow {
-                icon: "swap_horiz"
-                label: "Swap"
-            }
-            Column {
-                spacing: 4
-                StyledPopupValueRow {
-                    icon: "clock_loader_60"
-                    label: Translation.tr("Used:")
-                    value: root.formatKB(ResourceUsage.swapUsed)
-                }
-                StyledPopupValueRow {
-                    icon: "check_circle"
-                    label: Translation.tr("Free:")
-                    value: root.formatKB(ResourceUsage.swapFree)
-                }
-                StyledPopupValueRow {
-                    icon: "empty_dashboard"
-                    label: Translation.tr("Total:")
-                    value: root.formatKB(ResourceUsage.swapTotal)
-                }
-            }
+        StyledPopupHeaderRow {
+            icon: section.icon
+            label: section.title
         }
 
-        Column {
-            anchors.top: parent.top
-            spacing: 8
+        Repeater {
+            model: section.rows.length ? section.rows : [{label: Translation.tr("No readings available"), value: ""}]
+            RowLayout {
+                id: row
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                spacing: 8
 
-            StyledPopupHeaderRow {
-                icon: "planner_review"
-                label: "CPU"
-            }
-            Column {
-                spacing: 4
-                StyledPopupValueRow {
-                    icon: "bolt"
-                    label: Translation.tr("Load:")
-                    value: `${Math.round(ResourceUsage.cpuUsage * 100)}%`
+                StyledText {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: row.modelData.label
+                    color: Appearance.colors.colSubtext
+                }
+
+                StyledText {
+                    text: row.modelData.value
+                    visible: text.length > 0
                 }
             }
         }

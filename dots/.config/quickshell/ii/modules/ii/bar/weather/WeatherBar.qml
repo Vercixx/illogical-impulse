@@ -19,11 +19,11 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
 
-    onPressed: {
+    onPressed: mouse => {
         if (mouse.button === Qt.LeftButton) {
             weatherPopup.toggle();
         } else if (mouse.button === Qt.RightButton) {
-            Weather.getData();
+            Weather.refreshForecast();
             Quickshell.execDetached(["notify-send", 
                 Translation.tr("Weather"), 
                 Translation.tr("Refreshing (manually triggered)")
@@ -50,7 +50,7 @@ MouseArea {
         StyledText {
             font.pixelSize: root.vertical ? Appearance.font.pixelSize.smaller : Appearance.font.pixelSize.small
             color: root.colForeground
-            text: Weather.data?.temp ?? "--°"
+            text: Weather.data.temp || "--°"
             Layout.alignment: Qt.AlignCenter
         }
     }

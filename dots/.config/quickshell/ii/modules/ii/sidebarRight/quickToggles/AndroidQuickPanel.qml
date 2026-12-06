@@ -14,10 +14,10 @@ AbstractQuickPanel {
     Layout.fillWidth: true
 
     // Sizes
-    implicitHeight: (editMode ? contentItem.implicitHeight : usedRows.implicitHeight) + root.padding * 2
-    Behavior on implicitHeight {
-        animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-    }
+    implicitHeight: usedRows.implicitHeight + padding * 2 + (editMode ? editHeight : 0)
+    readonly property real editHeight: editDivider.height + unusedRowsLoader.height
+        + (usedRows.implicitHeight > 0 ? contentItem.spacing : 0)
+        + (unusedToggleRows.length > 0 ? contentItem.spacing : 0)
     property real spacing: 6
     property real padding: 6
     readonly property real baseCellWidth: {
@@ -113,7 +113,9 @@ AbstractQuickPanel {
         }
 
         FadeLoader {
+            id: editDivider
             shown: root.editMode
+            height: 1
             anchors {
                 left: parent.left
                 right: parent.right
@@ -121,13 +123,14 @@ AbstractQuickPanel {
                 rightMargin: root.baseCellHeight / 2
             }
             sourceComponent: Rectangle {
-                implicitHeight: 1
                 color: Appearance.colors.colOutlineVariant
             }
         }
 
         FadeLoader {
-            shown: root.editMode
+            id: unusedRowsLoader
+            shown: root.editMode && root.unusedToggleRows.length > 0
+            height: Math.max(0, root.unusedToggleRows.length * (root.baseCellHeight + root.spacing) - root.spacing)
             sourceComponent: Column {
                 id: unusedRows
                 spacing: root.spacing

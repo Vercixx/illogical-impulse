@@ -9,7 +9,8 @@ Item {
     id: root
     property var tabButtonList: [
         {"name": Translation.tr("Pomodoro"), "icon": "search_activity"},
-        {"name": Translation.tr("Stopwatch"), "icon": "timer"}
+        {"name": Translation.tr("Stopwatch"), "icon": "timer"},
+        {"name": Translation.tr("Countdown"), "icon": "hourglass_top"}
     ]
 
     // These are keybinds for stopwatch and pomodoro
@@ -21,21 +22,21 @@ Item {
                 tabBar.decrementCurrentIndex();
             }
             event.accepted = true
-        } else if (event.key === Qt.Key_Space || event.key === Qt.Key_S) { // Pause/resume with Space or S
+        } else if (tabBar.currentIndex < 2 && (event.key === Qt.Key_Space || event.key === Qt.Key_S)) {
             if (tabBar.currentIndex === 0) {
                 TimerService.togglePomodoro()
             } else {
                 TimerService.toggleStopwatch()
             }
             event.accepted = true
-        } else if (event.key === Qt.Key_R) { // Reset with R
+        } else if (tabBar.currentIndex < 2 && event.key === Qt.Key_R) {
             if (tabBar.currentIndex === 0) {
                 TimerService.resetPomodoro()
             } else {
                 TimerService.stopwatchReset()
             }
             event.accepted = true
-        } else if (event.key === Qt.Key_L) { // Record lap with L
+        } else if (tabBar.currentIndex === 1 && TimerService.stopwatchRunning && event.key === Qt.Key_L) {
             TimerService.stopwatchRecordLap()
             event.accepted = true
         }
@@ -70,6 +71,7 @@ Item {
             // Tabs
             PomodoroTimer {}
             Stopwatch {}
+            CountdownTimer {}
         }
     }
 }

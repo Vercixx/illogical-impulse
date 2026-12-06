@@ -19,7 +19,6 @@ import qs.modules.ii.sidebarRight.wifiNetworks
 
 Item {
     id: root
-    property int sidebarWidth: Appearance.sizes.sidebarWidth
     property int sidebarPadding: 10
     property string settingsQmlPath: Quickshell.shellPath("settings.qml")
     property bool showAudioOutputDialog: false
@@ -27,6 +26,10 @@ Item {
     property bool showBluetoothDialog: false
     property bool showNightLightDialog: false
     property bool showWifiDialog: false
+    property bool showClockToolsDialog: false
+    readonly property bool needsClockTools: !GlobalStates.barOpen || ![
+        BarOptions.layout.left, BarOptions.layout.center, BarOptions.layout.right
+    ].some(groups => groups.some(group => Array.from(group ?? []).includes("clock")))
     property bool editMode: false
 
     Connections {
@@ -37,36 +40,32 @@ Item {
                 root.showBluetoothDialog = false;
                 root.showAudioOutputDialog = false;
                 root.showAudioInputDialog = false;
+                root.showClockToolsDialog = false;
             }
         }
     }
 
-    implicitHeight: sidebarRightBackground.implicitHeight
-    implicitWidth: sidebarRightBackground.implicitWidth
+    implicitHeight: controls.implicitHeight + 2 * sidebarPadding
 
-    StyledRectangularShadow {
-        target: sidebarRightBackground
-    }
-    Rectangle {
-        id: sidebarRightBackground
-
-        anchors.fill: parent
-        implicitHeight: parent.height - Appearance.sizes.hyprlandGapsOut * 2
-        implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
-        color: Appearance.colors.colLayer0
-        border.width: 1
-        border.color: Appearance.colors.colLayer0Border
-        radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
+    Flickable {
+        id: controlsScroll
+        x: root.sidebarPadding
+        y: root.sidebarPadding
+        width: Math.round((root.width - 3 * root.sidebarPadding) * 0.55)
+        height: root.height - 2 * root.sidebarPadding
+        contentWidth: controls.width
+        contentHeight: controls.height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: sidebarPadding
-            spacing: sidebarPadding
+            id: controls
+            width: Math.max(controlsScroll.width, implicitWidth)
+            spacing: root.sidebarPadding
 
             SystemButtonRow {
                 Layout.fillHeight: false
                 Layout.fillWidth: true
-                // Layout.margins: 10
                 Layout.topMargin: 5
                 Layout.bottomMargin: 0
             }
@@ -95,18 +94,37 @@ Item {
                     editMode: root.editMode
                 }
             }
+        }
+    }
 
-            CenterWidgetGroup {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.fillHeight: true
-                Layout.fillWidth: true
-            }
+    CenterWidgetGroup {
+        anchors {
+            left: controlsScroll.right
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+            margins: root.sidebarPadding
+        }
+    }
 
-            BottomWidgetGroup {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.fillHeight: false
+    ToggleDialog {
+        shownPropertyString: "showClockToolsDialog"
+        dialog: WindowDialog {
+            id: clockToolsDialog
+            backgroundWidth: Math.min(460, root.width - 2 * root.sidebarPadding)
+            scrollContent: true
+
+            ClockTools { Layout.fillWidth: true }
+
+            WindowDialogButtonRow {
                 Layout.fillWidth: true
-                Layout.preferredHeight: implicitHeight
+                Layout.margins: 0
+
+                Item { Layout.fillWidth: true }
+                DialogButton {
+                    buttonText: Translation.tr("Done")
+                    onClicked: clockToolsDialog.dismiss()
+                }
             }
         }
     }
@@ -162,11 +180,10 @@ Item {
 
         onShownChanged: if (shown) toggleDialogLoader.active = true;
         active: shown
-        onActiveChanged: {
-            if (active) {
-                item.show = true;
-                item.forceActiveFocus();
-            }
+        onLoaded: {
+            item.maximumBackgroundHeight = Qt.binding(() => height - 2 * root.sidebarPadding);
+            item.show = true;
+            item.forceActiveFocus();
         }
         Connections {
             target: toggleDialogLoader.item
@@ -208,6 +225,7 @@ Item {
     }
 
     component SystemButtonRow: Item {
+        implicitWidth: uptimeContainer.implicitWidth + systemButtonsRow.implicitWidth + 8
         implicitHeight: Math.max(uptimeContainer.implicitHeight, systemButtonsRow.implicitHeight)
 
         Rectangle {
@@ -255,6 +273,13 @@ Item {
             color: Appearance.colors.colLayer1
             padding: 4
 
+            QuickToggleButton {
+                visible: root.needsClockTools
+                buttonIcon: "calendar_month"
+                Accessible.name: Translation.tr("Calendar")
+                onClicked: root.showClockToolsDialog = true
+                StyledToolTip { text: parent.Accessible.name }
+            }
             QuickToggleButton {
                 buttonIcon: "wallpaper_slideshow"
                 enabled: Wallpapers.canAdvance

@@ -16,26 +16,36 @@ Item { // Player instance
     id: root
     required property MprisPlayer player
     property bool canExpand: false
+    property bool originalArtwork: false
     signal expandRequested()
-    property var artUrl: player?.trackArtUrl
+    readonly property string artUrl: player?.trackArtUrl ?? ""
     property string artDownloadLocation: Directories.coverArt
     property string artFileName: Qt.md5(artUrl)
     property string artFilePath: `${artDownloadLocation}/${artFileName}`
-    property color artDominantColor: ColorUtils.mix((colorQuantizer?.colors[0] ?? Appearance.colors.colPrimary), Appearance.colors.colPrimaryContainer, 0.8) || Appearance.m3colors.m3secondaryContainer
-    property bool downloaded: false
+    readonly property color artDominantColor: root.originalArtwork ? artAccent
+        : ColorUtils.mix(artAccent, Appearance.colors.colPrimaryContainer, 0.8)
+    readonly property color artAccent: colorQuantizer.colors[0] ?? Appearance.colors.colPrimary
+    property string downloadedArtPath: ""
     property real maxVisualizerValue: 1000 // Max value in the data points
     property int visualizerSmoothing: 2 // Number of points to average for smoothing
     property real radius
-    property color lyricsBaseColor: Appearance.m3colors.m3surfaceContainer
 
-    property string displayedArtFilePath: root.downloaded ? Qt.resolvedUrl(artFilePath) : ""
+    readonly property string displayedArtFilePath: root.artUrl && root.downloadedArtPath === root.artFilePath
+        ? Qt.resolvedUrl(root.artFilePath) : ""
+    readonly property real playbackProgress: (root.player?.length ?? 0) > 0
+        ? (root.player.position || 0) / root.player.length : 0
     readonly property string appIconName: AppSearch.guessIcon(player?.desktopEntry || player?.identity)
     readonly property color scrimColor: ColorUtils.mix(Appearance.colors.colLayer0, root.artDominantColor, 0.75)
-    readonly property color contentColor: ColorUtils.mix(Appearance.colors.colOnLayer0, root.artDominantColor, 0.85)
+    readonly property color contentColor: root.originalArtwork && art.status === Image.Ready
+        ? ColorUtils.mix("white", root.artDominantColor, 0.9)
+        : ColorUtils.mix(Appearance.colors.colOnLayer0, root.artDominantColor, 0.85)
 
     implicitHeight: Appearance.sizes.mediaControlsHeight + lyricsSlot.height
 
-    Component.onCompleted: Cava.consumers++
+    Component.onCompleted: {
+        Cava.consumers++;
+        downloadArt();
+    }
     Component.onDestruction: Cava.consumers--
 
     function cycleOutputDevice() {
@@ -90,27 +100,30 @@ Item { // Player instance
         }
     }
 
-    onArtFilePathChanged: {
-        if (root.artUrl.length == 0) {
-            root.artDominantColor = Appearance.m3colors.m3secondaryContainer
+    function downloadArt() {
+        if (!artUrl || root.displayedArtFilePath || coverArtDownloader.running)
             return;
-        }
-
-        // Binding does not work in Process
-        coverArtDownloader.targetFile = root.artUrl
-        coverArtDownloader.artFilePath = root.artFilePath
-        // Download
-        root.downloaded = false
-        coverArtDownloader.running = true
+        coverArtDownloader.targetPath = artFilePath;
+        coverArtDownloader.command = ["bash", "-c",
+            '[ -s "$2" ] && exit 0; mkdir -p -- "$(dirname -- "$2")" || exit 1; '
+            + 'tmp=$(mktemp -- "$2.XXXXXX") || exit 1; '
+            + "trap 'rm -f -- \"$tmp\"' EXIT; "
+            + 'curl --fail --silent --location --max-time 10 --proto "=https,http,file" --proto-redir "=https,http" '
+            + '--output "$tmp" -- "$1" && [ -s "$tmp" ] && mv -- "$tmp" "$2"',
+            "download-cover-art", artUrl, artFilePath];
+        coverArtDownloader.running = true;
     }
 
-    Process { // Cover art downloader
+    onArtFilePathChanged: Qt.callLater(downloadArt)
+
+    Process {
         id: coverArtDownloader
-        property string targetFile: root.artUrl
-        property string artFilePath: root.artFilePath
-        command: [ "bash", "-c", `[ -f ${artFilePath} ] || curl -4 -sSL '${targetFile}' -o '${artFilePath}'` ]
-        onExited: (exitCode, exitStatus) => {
-            root.downloaded = true
+        property string targetPath
+        onExited: exitCode => {
+            if (exitCode === 0)
+                root.downloadedArtPath = targetPath;
+            if (targetPath !== root.artFilePath)
+                Qt.callLater(root.downloadArt);
         }
     }
 
@@ -133,10 +146,11 @@ Item { // Player instance
         anchors.fill: parent
         anchors.margins: Appearance.sizes.elevationMargin
         anchors.bottomMargin: Appearance.sizes.elevationMargin + lyricsSlot.height
-        color: blendedColors.colLayer0
+        color: root.originalArtwork ? Appearance.colors.colLayer0 : blendedColors.colLayer0
         radius: root.radius
 
-        layer.enabled: true
+        layer.enabled: !root.originalArtwork || GraphicsInfo.api !== GraphicsInfo.Software
+        clip: root.originalArtwork && !layer.enabled
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: background.width
@@ -154,7 +168,7 @@ Item { // Player instance
             antialiasing: true
             asynchronous: true
 
-            layer.enabled: true
+            layer.enabled: !root.originalArtwork
             layer.effect: MultiEffect {
                 colorization: 1
                 colorizationColor: blendedColors.colPrimary
@@ -164,7 +178,21 @@ Item { // Player instance
 
         Rectangle { // Scrim
             anchors.fill: parent
-            gradient: Gradient {
+            visible: !root.originalArtwork || art.status === Image.Ready
+            gradient: root.originalArtwork ? neutralScrim : tintedScrim
+
+            Gradient {
+                id: neutralScrim
+
+                GradientStop { position: 0; color: "#bf000000" }
+                GradientStop { position: 0.15; color: "#80000000" }
+                GradientStop { position: 0.38; color: "#00000000" }
+                GradientStop { position: 0.59; color: "#80000000" }
+                GradientStop { position: 1; color: "#cc000000" }
+            }
+
+            Gradient {
+                id: tintedScrim
                 orientation: Gradient.Horizontal
                 GradientStop {
                     position: 0
@@ -180,7 +208,7 @@ Item { // Player instance
         WaveVisualizer {
             id: visualizerCanvas
             anchors.fill: parent
-            live: root.player?.isPlaying
+            live: root.player?.isPlaying ?? false
             points: Cava.points
             maxVisualizerValue: root.maxVisualizerValue
             smoothing: root.visualizerSmoothing
@@ -289,7 +317,7 @@ Item { // Player instance
                     StyledText {
                         Layout.fillWidth: true
                         font.pixelSize: Appearance.font.pixelSize.small
-                        color: blendedColors.colSubtext
+                        color: root.originalArtwork ? root.contentColor : blendedColors.colSubtext
                         elide: Text.ElideRight
                         text: root.player?.trackArtist ?? ""
                         animateChange: true
@@ -345,7 +373,7 @@ Item { // Player instance
                             highlightColor: root.contentColor
                             trackColor: ColorUtils.transparentize(root.contentColor, 0.7)
                             handleColor: root.contentColor
-                            value: root.player?.position / root.player?.length
+                            value: root.playbackProgress
                             tooltipContent: `${StringUtils.friendlyTimeForSeconds(value * (root.player?.length ?? 0))} / ${StringUtils.friendlyTimeForSeconds(root.player?.length)}`
                             onMoved: {
                                 root.player.position = value * root.player.length;
@@ -365,7 +393,7 @@ Item { // Player instance
                             wavy: root.player?.isPlaying ?? false
                             highlightColor: root.contentColor
                             trackColor: ColorUtils.transparentize(root.contentColor, 0.7)
-                            value: root.player?.position / root.player?.length
+                            value: root.playbackProgress
                         }
                     }
                 }
@@ -412,7 +440,7 @@ Item { // Player instance
             width: parent.width
             height: Math.max(0, parent.height - y)
             radius: root.radius
-            color: Qt.darker(root.lyricsBaseColor, 1.15)
+            color: Qt.darker(Appearance.m3colors.m3surfaceContainer, 1.15)
             visible: height > 0
             opacity: lyricsSlot.shown ? 1 : 0
             clip: true

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import qs.modules.common
 import qs.modules.common.widgets
 
@@ -16,11 +15,6 @@ Item {
     readonly property string tone: modules.map(id => BarModules.byId(id)?.tone).find(t => !!t) ?? ""
     readonly property string toneName: tone.charAt(0).toUpperCase() + tone.slice(1)
     readonly property real padding: traits.groups === "connected" ? 0 : 5
-    readonly property bool drawerOpen: {
-        const w = root.QsWindow.window;
-        return [w?.activeDrawer, w?.closingDrawer].some(d => d?.neck === root && (d.open || d.closing));
-    }
-    readonly property color neckColor: background.color
 
     readonly property var shownIndexes: {
         repeater.count;
@@ -68,8 +62,6 @@ Item {
     implicitHeight: vertical ? layout.implicitHeight + padding * 2 : Appearance.sizes.baseBarHeight
 
     BarPill {
-        id: background
-        drawerOpen: root.drawerOpen
         baseColor: {
             switch (root.traits.groups) {
             case "pills":

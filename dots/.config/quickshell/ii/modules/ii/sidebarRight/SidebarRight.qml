@@ -1,6 +1,6 @@
 import qs
-import qs.services
 import qs.modules.common
+import qs.modules.ii
 import QtQuick
 import Quickshell.Io
 import Quickshell
@@ -8,61 +8,23 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 Scope {
-    id: root
-    property int sidebarWidth: Appearance.sizes.sidebarWidth
-
-    PanelWindow {
+    SidebarDrawer {
         id: panelWindow
-        visible: GlobalStates.sidebarRightOpen
-
-        function hide() {
-            GlobalStates.sidebarRightOpen = false;
-        }
-
-        exclusiveZone: 0
-        implicitWidth: sidebarWidth
+        readonly property int maximumDrawerHeight: Math.round((screen?.height ?? 720) * 0.75)
+        opened: GlobalStates.sidebarRightOpen
+        atEnd: true
+        drawerWidth: Math.min(Appearance.sizes.sidebarWidth * 2, screen?.width ?? Infinity) - gap - shadowMargin
+        drawerHeight: Math.min(maximumDrawerHeight, Math.max(360, sidebarContentLoader.implicitHeight))
+        implicitHeight: maximumDrawerHeight + gap + shadowMargin
         WlrLayershell.namespace: "quickshell:sidebarRight"
-        WlrLayershell.keyboardFocus: GlobalStates.sidebarRightOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-        color: "transparent"
-
-        anchors {
-            top: true
-            right: true
-            bottom: true
-        }
-
-        onVisibleChanged: {
-            if (visible) {
-                GlobalFocusGrab.addDismissable(panelWindow);
-            } else {
-                GlobalFocusGrab.removeDismissable(panelWindow);
-            }
-        }
-        Connections {
-            target: GlobalFocusGrab
-            function onDismissed() {
-                panelWindow.hide();
-            }
-        }
+        onDismissed: GlobalStates.sidebarRightOpen = false
 
         Loader {
             id: sidebarContentLoader
-            active: GlobalStates.sidebarRightOpen || Config?.options.sidebar.keepRightSidebarLoaded
-            anchors {
-                fill: parent
-                margins: Appearance.sizes.hyprlandGapsOut
-                leftMargin: Appearance.sizes.elevationMargin
-            }
-            width: sidebarWidth - Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
-            height: parent.height - Appearance.sizes.hyprlandGapsOut * 2
-
-            focus: GlobalStates.sidebarRightOpen
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_Escape) {
-                    panelWindow.hide();
-                }
-            }
-
+            parent: panelWindow.contentParent
+            active: panelWindow.visible || Config.options.sidebar.keepRightSidebarLoaded
+            anchors.fill: parent
+            focus: panelWindow.opened
             sourceComponent: SidebarRightContent {}
         }
     }

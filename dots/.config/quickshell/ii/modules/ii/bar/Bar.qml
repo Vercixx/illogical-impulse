@@ -54,9 +54,9 @@ Scope {
                 property bool superShow: false
                 property bool mustShow: hoverRegion.containsMouse || superShow || activeDrawer !== null
                 property Item activeDrawer: null
-                property Item closingDrawer: null
-                readonly property Item drawerLayer: drawerLayerItem
-                readonly property var drawerWindow: drawerWindow
+                readonly property alias drawerCard: drawerCard
+                readonly property real barExtent: thickness + Appearance.rounding.screenRounding
+                readonly property real depth: Math.round((vertical ? screen.width : screen.height) * 0.75)
                 readonly property bool hidden: Config.options.bar.autoHide.enable && !mustShow
 
                 Timer {
@@ -83,10 +83,14 @@ Scope {
                 exclusiveZone: (Config?.options.bar.autoHide.enable && (!mustShow || !Config?.options.bar.autoHide.pushWindows)) ? 0 :
                     baseThickness + (Appearance.barStyle.floating ? Appearance.sizes.hyprlandGapsOut : 0)
                 WlrLayershell.namespace: "quickshell:bar"
-                implicitWidth: thickness + Appearance.rounding.screenRounding
-                implicitHeight: thickness + Appearance.rounding.screenRounding
+                WlrLayershell.keyboardFocus: drawerCard.open && drawerCard.pinned && barRoot.activeDrawer?.acceptsKeyboard
+                    ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+                implicitWidth: depth
+                implicitHeight: depth
                 mask: Region {
                     item: hoverMaskRegion
+                    Region { item: drawerCard.open ? drawerCard : null; radius: drawerCard.radius }
+                    Region { item: drawerCard.hoverBridge }
                 }
                 color: "transparent"
 
@@ -102,36 +106,16 @@ Scope {
                     bottom: -barRoot.deadPixel * barRoot.anchors.bottom
                 }
 
-                PanelWindow {
-                    id: drawerWindow
-                    screen: barRoot.screen
-                    color: "transparent"
-                    exclusionMode: ExclusionMode.Ignore
-                    exclusiveZone: 0
-                    WlrLayershell.namespace: "quickshell:barDrawer"
-                    readonly property real depth: Math.round((barRoot.vertical ? screen.width : screen.height) * 0.75)
-                    implicitWidth: depth
-                    implicitHeight: depth
-                    anchors {
-                        top: barRoot.anchors.top
-                        bottom: barRoot.anchors.bottom
-                        left: barRoot.anchors.left
-                        right: barRoot.anchors.right
-                    }
-                    margins {
-                        right: barRoot.margins.right
-                        bottom: barRoot.margins.bottom
-                    }
-                    mask: Region {
-                        item: barRoot.activeDrawer?.cardItem ?? null
-                    }
-
-                    Item { // Same origin and size as the bar window, so bar window coordinates work here
-                        id: drawerLayerItem
-                        x: barRoot.vertical && barRoot.atEnd ? drawerWindow.width - barRoot.width : 0
-                        y: !barRoot.vertical && barRoot.atEnd ? drawerWindow.height - barRoot.height : 0
-                        width: barRoot.width
-                        height: barRoot.height
+                Item {
+                    id: barArea
+                    x: barRoot.vertical && barRoot.atEnd ? barRoot.width - width : 0
+                    y: !barRoot.vertical && barRoot.atEnd ? barRoot.height - height : 0
+                    width: barRoot.vertical ? barRoot.barExtent : barRoot.width
+                    height: barRoot.vertical ? barRoot.height : barRoot.barExtent
+                    z: 1
+                    BarDrawerCard {
+                        id: drawerCard
+                        barWindow: barRoot
                     }
                 }
 
@@ -147,7 +131,7 @@ Scope {
                     id: hoverRegion
                     hoverEnabled: true
                     anchors {
-                        fill: parent
+                        fill: barArea
                         rightMargin: barRoot.deadPixel * barRoot.anchors.right
                         bottomMargin: barRoot.deadPixel * barRoot.anchors.bottom
                     }

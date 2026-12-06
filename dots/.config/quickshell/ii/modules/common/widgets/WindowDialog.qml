@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import qs.modules.common
@@ -10,9 +11,11 @@ Rectangle {
 
     property bool show: false
     default property alias contentData: contentColumn.data
-    property real backgroundHeight: dialogBackground.implicitHeight
+    property real backgroundHeight: contentColumn.implicitHeight + 2 * dialogBackground.radius
+    property real maximumBackgroundHeight: Infinity
     property real backgroundWidth: 350
     property real backgroundAnimationMovementDistance: 60
+    property bool scrollContent: false
     
     signal dismiss()
     Keys.onPressed: (event) => {
@@ -27,11 +30,6 @@ Rectangle {
         animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
     }
     visible: dialogBackground.implicitHeight > 0
-
-    onShowChanged: {
-        dialogBackgroundHeightAnimation.easing.bezierCurve = (show ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel)
-        dialogBackground.implicitHeight = show ? backgroundHeight : 0
-    }
 
     radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
 
@@ -48,16 +46,17 @@ Rectangle {
         radius: Appearance.rounding.large
         color: Appearance.m3colors.m3surfaceContainerHigh // Use opaque version of layer3
         
-        property real targetY: root.height / 2 - root.backgroundHeight / 2
+        readonly property real openHeight: Math.max(0, Math.min(root.backgroundHeight, root.maximumBackgroundHeight))
+        readonly property real targetY: (root.height - openHeight) / 2
         y: root.show ? targetY : (targetY - root.backgroundAnimationMovementDistance)
         implicitWidth: root.backgroundWidth
-        implicitHeight: contentColumn.implicitHeight + dialogBackground.radius * 2
+        implicitHeight: root.show ? openHeight : 0
         Behavior on implicitHeight {
             NumberAnimation {
                 id: dialogBackgroundHeightAnimation
                 duration: Appearance.animation.elementMoveFast.duration
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                easing.bezierCurve: root.show ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel
             }
         }
         Behavior on y {
@@ -74,18 +73,29 @@ Rectangle {
             hoverEnabled: true
         }
 
-        ColumnLayout {
-            id: contentColumn
+        Flickable {
+            id: viewport
             anchors {
                 fill: parent
                 margins: dialogBackground.radius
             }
-            spacing: 16
+            contentWidth: width
+            contentHeight: root.scrollContent ? Math.max(height, contentColumn.implicitHeight) : height
+            interactive: root.scrollContent && contentHeight > height
+            clip: root.scrollContent
+            boundsBehavior: Flickable.StopAtBounds
             opacity: root.show ? 1 : 0
             Behavior on opacity {
                 animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
             }
+            ScrollBar.vertical: StyledScrollBar { visible: viewport.interactive }
 
+            ColumnLayout {
+                id: contentColumn
+                width: viewport.width
+                height: viewport.contentHeight
+                spacing: 16
+            }
         }
     }
 }

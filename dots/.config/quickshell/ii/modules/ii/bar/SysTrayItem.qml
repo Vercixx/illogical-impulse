@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Qt5Compat.GraphicalEffects
@@ -12,10 +13,7 @@ import qs.modules.common.functions
 MouseArea {
     id: root
     required property SystemTrayItem item
-    property bool targetMenuOpen: false
-
-    signal menuOpened(qsWindow: var)
-    signal menuClosed()
+    property var openOverflowMenu: null
 
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -27,11 +25,14 @@ MouseArea {
             item.activate();
             break;
         case Qt.RightButton:
-            if (item.hasMenu)
-                if (menu.active && menu.item && typeof menu.item.close === "function")
-                    menu.item.close();
-                else 
-                    menu.open();
+            if (item.hasMenu) {
+                if (root.openOverflowMenu)
+                    root.openOverflowMenu(item);
+                else if (menuDrawer.hosted)
+                    menuDrawer.toggle();
+                else
+                    lockMenu.active = !lockMenu.active;
+            }
             break;
         }
         event.accepted = true;
@@ -40,30 +41,51 @@ MouseArea {
         tooltip.text = TrayService.getTooltipForItem(root.item);
     }
 
-    Loader {
-        id: menu
-        function open() {
-            menu.active = true;
-        }
-        active: false
-        sourceComponent: SysTrayMenu {
-            Component.onCompleted: this.open();
+    BarDrawer {
+        id: menuDrawer
+        hoverTarget: root
+        pressTarget: null
+        hoverEnabled: false
+        acceptsKeyboard: true
+        infoWhenPinned: false
+        controls: SysTrayMenu {
             trayItemMenuHandle: root.item.menu
             trayItemId: root.item.id
+            onDismissed: menuDrawer.dismiss()
+        }
+    }
+
+    Loader {
+        id: lockMenu
+        active: false
+        sourceComponent: PopupWindow {
+            id: popup
+            visible: true
+            color: "transparent"
+            implicitWidth: menu.implicitWidth + 20
+            implicitHeight: menu.implicitHeight + 20
             anchor {
                 window: root.QsWindow.window
                 item: root
-                gravity: BarOptions.vertical
-                    ? (BarOptions.bottom ? Edges.Left : Edges.Right)
-                    : (BarOptions.bottom ? Edges.Top : Edges.Bottom)
-                edges: BarOptions.vertical
-                    ? (BarOptions.bottom ? Edges.Left : Edges.Right)
-                    : (BarOptions.bottom ? Edges.Top : Edges.Bottom)
+                gravity: Edges.Top
+                edges: Edges.Top
             }
-            onMenuOpened: (window) => root.menuOpened(window);
-            onMenuClosed: {
-                root.menuClosed();
-                menu.active = false;
+            HyprlandFocusGrab {
+                active: true
+                windows: [root.QsWindow.window, popup]
+                onCleared: lockMenu.active = false
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: Appearance.rounding.normal
+                color: Appearance.m3colors.m3surfaceContainer
+                SysTrayMenu {
+                    id: menu
+                    anchors.centerIn: parent
+                    trayItemMenuHandle: root.item.menu
+                    trayItemId: root.item.id
+                    onDismissed: lockMenu.active = false
+                }
             }
         }
     }
@@ -98,7 +120,7 @@ MouseArea {
 
     PopupToolTip {
         id: tooltip
-        extraVisibleCondition: root.containsMouse
+        extraVisibleCondition: root.containsMouse && !menuDrawer.pinned && !lockMenu.active
         alternativeVisibleCondition: extraVisibleCondition
         anchorEdges: (!BarOptions.bottom && !BarOptions.vertical) ? Edges.Bottom : Edges.Top
     }

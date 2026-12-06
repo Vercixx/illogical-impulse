@@ -60,6 +60,7 @@ Item {
 
                     StyledText {
                         id: todoContentText
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true // Needed for wrapping
                         Layout.leftMargin: 10
                         Layout.rightMargin: 10
@@ -76,6 +77,7 @@ Item {
                         }
                         TodoItemActionButton {
                             Layout.fillWidth: false
+                            Accessible.name: todoItem.modelData.done ? Translation.tr("Reopen task") : Translation.tr("Complete task")
                             onClicked: {
                                 if (!todoItem.modelData.done)
                                     Todo.markDone(todoItem.modelData.originalIndex);
@@ -92,6 +94,7 @@ Item {
                         }
                         TodoItemActionButton {
                             Layout.fillWidth: false
+                            Accessible.name: Translation.tr("Remove task")
                             onClicked: {
                                 Todo.deleteItem(todoItem.modelData.originalIndex);
                             }

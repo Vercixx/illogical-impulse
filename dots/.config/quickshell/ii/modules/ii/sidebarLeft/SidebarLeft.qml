@@ -1,7 +1,7 @@
 import qs
 import qs.services
 import qs.modules.common
-import qs.modules.common.widgets
+import qs.modules.ii
 import QtQuick
 import Quickshell.Io
 import Quickshell
@@ -62,7 +62,7 @@ Scope { // Scope
         root.sidebarContent = contentComponent.createObject(null, {
             "scopeRoot": root,
         });
-        sidebarLoader.item.contentParent.children = [root.sidebarContent];
+        root.sidebarContent.parent = sidebarLoader.item.contentParent;
     }
 
     onDetachChanged: {
@@ -71,12 +71,12 @@ Scope { // Scope
             sidebarContent.parent = null; // Detach content from sidebar
             sidebarLoader.active = false; // Unload sidebar
             detachedSidebarLoader.active = true; // Load detached window
-            detachedSidebarLoader.item.contentParent.children = [sidebarContent];
+            sidebarContent.parent = detachedSidebarLoader.item.contentParent;
         } else {
             sidebarContent.parent = null; // Detach content from window
             detachedSidebarLoader.active = false; // Unload detached window
             sidebarLoader.active = true; // Load sidebar
-            sidebarLoader.item.contentParent.children = [sidebarContent];
+            sidebarContent.parent = sidebarLoader.item.contentParent;
         }
     }
 
@@ -84,86 +84,37 @@ Scope { // Scope
         id: sidebarLoader
         active: true
         
-        sourceComponent: PanelWindow { // Window
+        sourceComponent: SidebarDrawer {
             id: panelWindow
-            visible: GlobalStates.sidebarLeftOpen
-            
+            opened: GlobalStates.sidebarLeftOpen
+            atEnd: false
+
             property bool extend: false
             property real sidebarWidth: panelWindow.extend ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth
-            property var contentParent: sidebarLeftBackground
-
-            function hide() {
-                GlobalStates.sidebarLeftOpen = false
-            }
+            drawerWidth: Math.max(0, Math.min(sidebarWidth, screen?.width ?? sidebarWidth) - gap - shadowMargin)
+            drawerHeight: Math.max(0, height - 2 * gap)
+            onDismissed: GlobalStates.sidebarLeftOpen = false
 
             exclusionMode: ExclusionMode.Normal
             exclusiveZone: root.pin ? sidebarWidth : 0
             implicitWidth: Appearance.sizes.sidebarWidthExtended + Appearance.sizes.elevationMargin
             WlrLayershell.namespace: "quickshell:sidebarLeft"
-            // Hyprland 0.49: OnDemand is Exclusive, Exclusive just breaks click-outside-to-close
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-            color: "transparent"
+            anchors.bottom: true
 
-            anchors {
-                top: true
-                left: true
-                bottom: true
-            }
+            Item {
+                parent: panelWindow.contentParent
 
-            mask: Region {
-                item: sidebarLeftBackground
-            }
-
-            onVisibleChanged: {
-                if (visible) {
-                    GlobalFocusGrab.addDismissable(panelWindow);
-                } else {
-                    GlobalFocusGrab.removeDismissable(panelWindow);
+                Shortcut {
+                    sequence: "Ctrl+O"
+                    onActivated: panelWindow.extend = !panelWindow.extend
                 }
-            }
-            Connections {
-                target: GlobalFocusGrab
-                function onDismissed() {
-                    panelWindow.hide();
+                Shortcut {
+                    sequence: "Ctrl+D"
+                    onActivated: root.toggleDetach()
                 }
-            }
-
-            // Content
-            StyledRectangularShadow {
-                target: sidebarLeftBackground
-                radius: sidebarLeftBackground.radius
-            }
-            Rectangle {
-                id: sidebarLeftBackground
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.topMargin: Appearance.sizes.hyprlandGapsOut
-                anchors.leftMargin: Appearance.sizes.hyprlandGapsOut
-                width: panelWindow.sidebarWidth - Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
-                height: parent.height - Appearance.sizes.hyprlandGapsOut * 2
-                color: Appearance.colors.colLayer0
-                border.width: 1
-                border.color: Appearance.colors.colLayer0Border
-                radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
-
-                Behavior on width {
-                    animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-                }
-
-                Keys.onPressed: (event) => {
-                    if (event.key === Qt.Key_Escape) {
-                        panelWindow.hide();
-                    }
-                    if (event.modifiers === Qt.ControlModifier) {
-                        if (event.key === Qt.Key_O) {
-                            panelWindow.extend = !panelWindow.extend;
-                        } else if (event.key === Qt.Key_D) {
-                            root.toggleDetach();
-                        } else if (event.key === Qt.Key_P) {
-                            root.togglePin();
-                        }
-                        event.accepted = true;
-                    }
+                Shortcut {
+                    sequence: "Ctrl+P"
+                    onActivated: root.togglePin()
                 }
             }
         }
@@ -188,13 +139,9 @@ Scope { // Scope
                 anchors.fill: parent
                 color: Appearance.colors.colLayer0
 
-                Keys.onPressed: (event) => {
-                    if (event.modifiers === Qt.ControlModifier) {
-                        if (event.key === Qt.Key_D) {
-                            root.toggleDetach();
-                        }
-                        event.accepted = true;
-                    }
+                Shortcut {
+                    sequence: "Ctrl+D"
+                    onActivated: root.toggleDetach()
                 }
             }
         }

@@ -45,6 +45,7 @@ PanelWindow {
                 Layout.maximumHeight: content.stacked ? 250 : 480
                 radius: Appearance.rounding.large
                 player: root.player
+                originalArtwork: true
             }
 
             Loader {

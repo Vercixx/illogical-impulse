@@ -16,6 +16,7 @@ WindowDialog {
     property var screen: root.QsWindow.window?.screen
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
     backgroundHeight: 700
+    scrollContent: true
 
     WindowDialogTitle {
         text: Translation.tr("Eye protection")
@@ -191,6 +192,7 @@ WindowDialog {
     
     WindowDialogButtonRow {
         Layout.fillWidth: true
+        Layout.margins: 0
 
         Item {
             Layout.fillWidth: true

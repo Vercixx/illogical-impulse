@@ -30,6 +30,58 @@ Singleton {
     property int stopwatchTime: 0
     property int stopwatchStart: Persistent.states.timer.stopwatch.start
     property var stopwatchLaps: Persistent.states.timer.stopwatch.laps
+    property double countdownDeadline: 0
+    property bool countdownReady: false
+    readonly property bool countdownRunning: countdownDeadline > 0
+    property int countdownSecondsLeft: 0
+
+    onCountdownDeadlineChanged: Qt.callLater(refreshCountdown)
+
+    function startCountdown(seconds) {
+        if (!countdownReady || countdownRunning || !Number.isInteger(seconds) || seconds < 1 || seconds > 86399)
+            return;
+        countdownDeadline = Date.now() + seconds * 1000;
+        countdownFile.setText(String(countdownDeadline));
+    }
+
+    function cancelCountdown() {
+        countdownDeadline = 0;
+        countdownFile.setText("0");
+    }
+
+    function refreshCountdown() {
+        countdownSecondsLeft = countdownRunning ? Math.max(0, Math.ceil((countdownDeadline - Date.now()) / 1000)) : 0;
+        if (!countdownRunning || countdownSecondsLeft > 0)
+            return;
+        cancelCountdown();
+        Audio.playSystemSound("alarm-clock-elapsed", "freedesktop");
+        Quickshell.execDetached(["notify-send", Translation.tr("Timer"), Translation.tr("Time is up"), "-a", "Shell"]);
+    }
+
+    Timer {
+        interval: 200
+        repeat: true
+        running: root.countdownRunning
+        onTriggered: root.refreshCountdown()
+    }
+
+    FileView {
+        id: countdownFile
+        path: Directories.state + "/countdown-deadline"
+        blockWrites: true
+        printErrors: false
+        onLoaded: {
+            const deadline = Number(text());
+            root.countdownDeadline = Number.isSafeInteger(deadline) && deadline > 0 ? deadline : 0;
+            root.countdownReady = true;
+        }
+        onLoadFailed: error => {
+            if (error !== FileViewError.FileNotFound)
+                console.warn("[Timer] Failed to load countdown: " + error);
+            root.countdownReady = true;
+        }
+        onSaveFailed: error => console.warn("[Timer] Failed to save countdown: " + error)
+    }
 
     // General
     Component.onCompleted: {
