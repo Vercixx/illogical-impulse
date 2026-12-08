@@ -124,13 +124,19 @@ Item {
             readonly property int pattern: root.shaderIndex
             readonly property real progress: root.progress
             readonly property size viewport: Qt.size(width, height)
-            property var outgoing: ShaderEffectSource {
-                sourceItem: background
+            property alias outgoing: outgoingSource
+            property alias incoming: incomingSource
+
+            ShaderEffectSource {
+                id: outgoingSource
+                // Assigning a source before the effect has a window can leak a window reference.
+                sourceItem: Window.window ? background : null
                 hideSource: true
                 visible: false
             }
-            property var incoming: ShaderEffectSource {
-                sourceItem: foreground
+            ShaderEffectSource {
+                id: incomingSource
+                sourceItem: Window.window ? foreground : null
                 hideSource: true
                 visible: false
             }

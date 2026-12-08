@@ -80,6 +80,27 @@ TestCase {
         ];
     }
 
+    function test_shaderReleasesWindow() {
+        if (view.GraphicsInfo.api === GraphicsInfo.Software)
+            skip("Requires shader rendering");
+
+        view.effect = "ripple";
+        show("red");
+        view.path = solid("blue");
+        tryVerify(() => view.progress > 0.25);
+        show("blue");
+
+        const layer = view.currentImage.parent;
+        const originalParent = view.parent;
+        verify(layer.Window.window !== null);
+        try {
+            view.parent = null;
+            compare(layer.Window.window, null);
+        } finally {
+            view.parent = originalParent;
+        }
+    }
+
     function test_shaderTransition(row) {
         view.effect = row.tag;
         view.duration = 1400;
