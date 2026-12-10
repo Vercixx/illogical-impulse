@@ -35,6 +35,9 @@ Item {
     readonly property bool fading: !wiping && !sliding
     readonly property int shaderIndex: WallpaperEffects.names.indexOf(activeEffect)
     readonly property real fadeInEnd: 0.85
+    readonly property bool testSoftware: GraphicsInfo.api === GraphicsInfo.Software
+    readonly property bool testShaderActive: shaderLoader.item !== null
+    readonly property real testZoom: foreground.scale
     clip: true
 
     function discard(image) {
@@ -118,6 +121,7 @@ Item {
         }
     }
     Loader {
+        id: shaderLoader
         anchors.fill: parent
         active: root.shaderIndex >= 0 && root.progress > 0 && GraphicsInfo.api !== GraphicsInfo.Software
         sourceComponent: ShaderEffect {

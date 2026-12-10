@@ -21,6 +21,23 @@ import Quickshell.Hyprland
 ShellRoot {
     id: root
 
+    LazyLoader {
+        active: TestProbe.enabled
+        component: Scope {
+            IpcHandler {
+                target: "testProbe"
+                function snapshot(): string { return TestProbe.snapshot(); }
+            }
+            Connections {
+                target: Hyprland
+                function onRawEvent(event) {
+                    if (event.name === "custom" && event.data.startsWith("ii-test:"))
+                        TestProbe.ipcMarkers = TestProbe.ipcMarkers.slice(-31).concat(event.data);
+                }
+            }
+        }
+    }
+
     // Stuff for every panel family
     ReloadPopup {}
     OnboardingOverlay {}

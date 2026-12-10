@@ -10,6 +10,7 @@ DrawerCard {
     readonly property Item drawer: barWindow.activeDrawer
     open: drawer?.open ?? false
     readonly property bool pinned: drawer?.pinned ?? false
+    readonly property Item testControls: body.item?.testControls ?? null
     readonly property bool hovered: cardHover.hovered || bridgeHover.hovered
     readonly property Item hoverBridge: open && drawer?.hoverEnabled ? bridge : null
     vertical: barWindow.vertical

@@ -132,6 +132,8 @@ Variants {
             // Wallpaper
             WallpaperTransition {
                 id: wallpaperView
+            Component.onCompleted: if (TestProbe.enabled) TestProbe.wallpapers.push(wallpaperView)
+            Component.onDestruction: if (TestProbe.enabled) TestProbe.wallpapers = TestProbe.wallpapers.filter(item => item !== wallpaperView)
                 anchors.fill: parent
                 readonly property string imagesPath: CF.FileUtils.trimFileProtocol(`${Directories.assetsPath}/images`)
                 readonly property string seamlessPath: `${imagesPath}/default_wallpaper_drift.png`

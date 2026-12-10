@@ -5,6 +5,8 @@ import qs.modules.common
 
 Item {
     id: root
+    Component.onCompleted: if (TestProbe.enabled) TestProbe.drawers.push(root)
+    Component.onDestruction: if (TestProbe.enabled) TestProbe.drawers = TestProbe.drawers.filter(drawer => drawer !== root)
     visible: false
 
     required property Item hoverTarget
@@ -93,6 +95,7 @@ Item {
     readonly property Component body: Component {
         Item {
             id: bodyItem
+            readonly property Item testControls: controlsSlot.item
             readonly property bool showInfo: root.infoWhenPinned || !root.showControls
             implicitWidth: Math.max(showInfo ? infoSlot.width : 0, controlsSlot.width)
             implicitHeight: controlsSlot.y + controlsSlot.height

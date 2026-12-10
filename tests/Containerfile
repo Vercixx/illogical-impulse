@@ -1,0 +1,17 @@
+FROM docker.io/archlinux:base-devel
+
+RUN pacman -Syu --noconfirm --needed archlinux-keyring ca-certificates curl python && \
+    pacman-key --init && \
+    curl -fsSL 'https://api.opensuse.org/public/source/home:Vercixx:eonOS/_keyinfo' -o /tmp/keyinfo.xml && \
+    python -c 'import xml.etree.ElementTree as E; open("/tmp/eon-obs.pub", "w").write(E.parse("/tmp/keyinfo.xml").findtext("pubkey"))' && \
+    test "$(gpg --show-keys --with-colons /tmp/eon-obs.pub | awk -F: '$1 == "fpr" { print $10; exit }')" = 96931E5592F2E127F0E123B864AD2920C9156585 && \
+    pacman-key --add /tmp/eon-obs.pub && \
+    pacman-key --lsign-key 96931E5592F2E127F0E123B864AD2920C9156585 && \
+    printf '\n[home_Vercixx_eonOS]\nSigLevel = Required\nServer = https://download.opensuse.org/repositories/home:/Vercixx:/eonOS/standard/$arch\n' >> /etc/pacman.conf && \
+    pacman -Syu --noconfirm --needed \
+      bc bubblewrap cliphist dbus ffmpeg git greetd grim hyprland illogical-impulse-quickshell-git \
+      illogical-impulse-microtex-git eon-ii-venv jq kirigami libnotify libpulse libxkbcommon mesa \
+      nodejs pipewire pipewire-pulse pkgconf python-gobject qt6-5compat qt6-imageformats \
+      qt6-multimedia qt6-positioning qt6-quicktimeline qt6-svg qt6-virtualkeyboard qt6-wayland \
+      seatd syntax-highlighting ttf-dejavu wayland wayland-protocols wireplumber wl-clipboard && \
+    pacman -Scc --noconfirm && rm -rf /tmp/*

@@ -1,0 +1,92 @@
+name: Shell tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shell-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Shell unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap bc jq nodejs
+      - run: ./test.sh --suite unit --artifacts "$RUNNER_TEMP/ii-results"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shell-unit-results
+          path: ${{ runner.temp }}/ii-results/
+          retention-days: 7
+
+  graphics:
+    name: Hyprland smoke and full stress in VKMS
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    if: github.event_name != 'schedule'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Prepare VKMS and container
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman
+          sudo modprobe vkms
+          for card in /sys/class/drm/card[0-9]*; do
+            if [[ $(readlink -f "$card/device") == */vkms || $(readlink -f "$card/device/driver") == */vkms ]]; then
+              sudo chmod a+rw "/dev/dri/${card##*/}"
+            fi
+          done
+          podman build -t localhost/ii-shell-tests:local -f tests/Containerfile .
+      - run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shell-graphics-results
+          path: ${{ runner.temp }}/ii-results/
+          retention-days: 7
+
+  soak:
+    name: Hyprland nightly soak in VKMS
+    runs-on: ubuntu-latest
+    timeout-minutes: 145
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Prepare VKMS and container
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman
+          sudo modprobe vkms
+          for card in /sys/class/drm/card[0-9]*; do
+            if [[ $(readlink -f "$card/device") == */vkms || $(readlink -f "$card/device/driver") == */vkms ]]; then
+              sudo chmod a+rw "/dev/dri/${card##*/}"
+            fi
+          done
+          podman build -t localhost/ii-shell-tests:local -f tests/Containerfile .
+      - run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh --case soak --seed "$(date -u +%s)" --soak-seconds 5400
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shell-soak-results
+          path: ${{ runner.temp }}/ii-results/
+          retention-days: 7
