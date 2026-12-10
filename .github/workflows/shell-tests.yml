@@ -27,7 +27,10 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Install test dependencies
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap bc jq nodejs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap bc jq nodejs
+          sudo install -d /usr/share/wayland-sessions
       - name: Enable unprivileged user namespaces
         run: |
           if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then

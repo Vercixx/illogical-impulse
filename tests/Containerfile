@@ -14,4 +14,4 @@ RUN pacman -Syu --noconfirm --needed archlinux-keyring ca-certificates curl pyth
       nodejs pipewire pipewire-pulse pkgconf python-gobject qt6-5compat qt6-imageformats \
       qt6-multimedia qt6-positioning qt6-quicktimeline qt6-svg qt6-virtualkeyboard qt6-wayland \
       seatd syntax-highlighting ttf-dejavu wayland wayland-protocols wireplumber wl-clipboard && \
-    pacman -Scc --noconfirm && rm -rf /tmp/*
+    mkdir -p /usr/share/wayland-sessions && pacman -Scc --noconfirm && rm -rf /tmp/*
