@@ -1,6 +1,9 @@
 name: Shell tests
 
 on:
+  push:
+    branches:
+      - feat/tests
   pull_request:
   workflow_dispatch:
   schedule:
