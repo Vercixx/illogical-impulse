@@ -28,6 +28,13 @@ jobs:
           submodules: recursive
       - name: Install test dependencies
         run: sudo apt-get update && sudo apt-get install -y bubblewrap bc jq nodejs
+      - name: Enable unprivileged user namespaces
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --unshare-all --cap-drop ALL --ro-bind / / -- \
+            bwrap --unshare-all --ro-bind / / -- /usr/bin/true
       - run: ./test.sh --suite unit --artifacts "$RUNNER_TEMP/ii-results"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -50,6 +57,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
           sudo modprobe vkms
           for card in /sys/class/drm/card[0-9]*; do
             if [[ $(readlink -f "$card/device") == */vkms || $(readlink -f "$card/device/driver") == */vkms ]]; then
@@ -79,6 +89,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
           sudo modprobe vkms
           for card in /sys/class/drm/card[0-9]*; do
             if [[ $(readlink -f "$card/device") == */vkms || $(readlink -f "$card/device/driver") == */vkms ]]; then
