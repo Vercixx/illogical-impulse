@@ -29,7 +29,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bubblewrap bc jq nodejs
+          sudo apt-get install -y bubblewrap bc greetd jq nodejs
           sudo install -d /usr/share/wayland-sessions
       - name: Enable unprivileged user namespaces
         run: |
