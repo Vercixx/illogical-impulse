@@ -1,4 +1,4 @@
-FROM docker.io/archlinux:base-devel
+FROM docker.io/archlinux:base-devel AS runtime
 
 RUN pacman -Syu --noconfirm --needed archlinux-keyring ca-certificates curl python && \
     pacman-key --init && \
@@ -15,3 +15,12 @@ RUN pacman -Syu --noconfirm --needed archlinux-keyring ca-certificates curl pyth
       qt6-multimedia qt6-positioning qt6-quicktimeline qt6-svg qt6-virtualkeyboard qt6-wayland \
       seatd syntax-highlighting ttf-dejavu wayland wayland-protocols wireplumber wl-clipboard && \
     mkdir -p /usr/share/wayland-sessions && pacman -Scc --noconfirm && rm -rf /tmp/*
+
+FROM runtime AS compositor
+WORKDIR /build
+COPY sdata/dist-arch/illogical-impulse-hyprland/build-compositor.sh sdata/dist-arch/illogical-impulse-hyprland/closed-toplevel.patch ./
+RUN pacman -Sy --noconfirm --needed clang cmake glaze hyprland-protocols hyprwayland-scanner ninja xorgproto && \
+    bash build-compositor.sh && strip build/Hyprland
+
+FROM runtime
+COPY --from=compositor /build/build/Hyprland /usr/bin/Hyprland

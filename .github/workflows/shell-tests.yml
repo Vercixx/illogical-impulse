@@ -42,7 +42,7 @@ jobs:
         id: image-cache
         with:
           path: ${{ runner.temp }}/ii-shell-image.tar
-          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile') }}
+          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile', 'sdata/dist-arch/illogical-impulse-hyprland/*') }}
       - name: Load or build container image
         run: |
           if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then
@@ -109,7 +109,7 @@ jobs:
         id: image-cache
         with:
           path: ${{ runner.temp }}/ii-shell-image.tar
-          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile') }}
+          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile', 'sdata/dist-arch/illogical-impulse-hyprland/*') }}
       - name: Load or build container image
         run: |
           if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then
@@ -170,7 +170,7 @@ jobs:
         id: image-cache
         with:
           path: ${{ runner.temp }}/ii-shell-image.tar
-          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile') }}
+          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile', 'sdata/dist-arch/illogical-impulse-hyprland/*') }}
       - name: Load or build container image
         run: |
           if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then

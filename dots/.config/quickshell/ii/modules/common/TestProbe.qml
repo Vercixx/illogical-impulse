@@ -10,6 +10,7 @@ Singleton {
     property var identities: []
     property int nextIdentity: 0
     property var ipcMarkers: []
+    property string sessionFocus: ""
 
     function identity(object): int {
         if (!object)
@@ -29,6 +30,7 @@ Singleton {
             configReady: Config.ready,
             stateDirectory: Directories.state,
             ipcMarkers,
+            sessionFocus,
             drawers: drawers.filter(drawer => drawer?.barWindow?.drawerCard && drawer.hoverTarget).map(drawer => {
                 const bar = drawer.barWindow;
                 const target = drawer.hoverTarget;

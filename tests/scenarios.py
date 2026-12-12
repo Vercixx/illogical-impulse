@@ -92,7 +92,12 @@ def windows(session):
     session.wait(lambda: session.state("activeworkspace")["id"] == 1, "workspace 1")
     session.close_fixture("WindowB")
     session.event("closewindow", lambda line: second["address"].removeprefix("0x") in line)
+    session.ipc("search", "open")
+    session.layer("overview")
+    session.event("screencastv2", lambda line: line == "screencastv2>>1,window,WindowA")
     session.close_fixture("WindowA")
+    session.ipc("search", "close")
+    session.layer("overview", False)
     session.verify_input()
 
 
@@ -328,7 +333,9 @@ def desktop(session):
     session.layer("session", False)
     session.ipc("session", "open")
     session.layer("session")
+    session.wait(lambda: session.snapshot()["sessionFocus"] == "lock", "session menu has keyboard focus")
     session.chord(106)
+    session.wait(lambda: session.snapshot()["sessionFocus"] == "sleep", "Right selects sleep")
     session.chord(28)
     session.layer("session", False)
     command_log = ARTIFACTS / "commands.log"

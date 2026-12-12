@@ -18,11 +18,15 @@ Item { // Window
     property var scale
     property bool restrictToWorkspace: true
     property real widthRatio: {
+        if (!widgetMonitor || !monitorData)
+            return 1;
         const widgetWidth = widgetMonitor.transform & 1 ? widgetMonitor.height : widgetMonitor.width;
         const monitorWidth = monitorData.transform & 1 ? monitorData.height : monitorData.width;
         return (widgetWidth * monitorData.scale) / (monitorWidth * widgetMonitor.scale);
     }
     property real heightRatio: {
+        if (!widgetMonitor || !monitorData)
+            return 1;
         const widgetHeight = widgetMonitor.transform & 1 ? widgetMonitor.width : widgetMonitor.height;
         const monitorHeight = monitorData.transform & 1 ? monitorData.width : monitorData.height;
         return (widgetHeight * monitorData.scale) / (monitorHeight * widgetMonitor.scale);
@@ -90,11 +94,25 @@ Item { // Window
         animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
     }
 
-    ScreencopyView {
+    Loader {
         id: windowPreview
         anchors.fill: parent
-        captureSource: GlobalStates.overviewOpen ? root.toplevel : null
-        live: true
+        active: false
+        // ScreencopyView initializes its buffers from the window's scene graph on creation.
+        Connections {
+            target: windowPreview.active ? null : root.Window.window
+            function onFrameSwapped() {
+                windowPreview.active = true;
+            }
+        }
+        sourceComponent: ScreencopyView {
+            captureSource: GlobalStates.overviewOpen ? root.toplevel : null
+            live: true
+        }
+    }
+
+    Item {
+        anchors.fill: parent
 
         // Color overlay for interactions
         Rectangle {
