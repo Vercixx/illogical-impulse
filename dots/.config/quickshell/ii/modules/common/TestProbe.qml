@@ -1,21 +1,26 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import qs
 
 Singleton {
     readonly property bool enabled: Quickshell.env("II_TEST_PROBE") === "1"
     property var drawers: []
     property var wallpapers: []
-    property var identities: new WeakMap()
+    property var identities: []
     property int nextIdentity: 0
     property var ipcMarkers: []
 
     function identity(object): int {
         if (!object)
             return 0;
-        if (!identities.has(object))
-            identities.set(object, ++nextIdentity);
-        return identities.get(object);
+        for (const entry of identities) {
+            if (entry.object === object)
+                return entry.id;
+        }
+        const id = ++nextIdentity;
+        identities.push({ object, id });
+        return id;
     }
 
     function snapshot(): string {
@@ -32,8 +37,9 @@ Singleton {
                 const active = bar.activeDrawer === drawer;
                 return {
                     id: identity(drawer), screen: bar.screen.name, vertical: bar.vertical, atEnd: bar.atEnd,
+                    media: GlobalStates.mediaDrawers.includes(drawer),
                     trigger: [trigger.x, trigger.y, trigger.width, trigger.height], controls: drawer.controls !== null,
-                    active, pinned: drawer.pinned, progress: active ? card.progress : 0,
+                    active, pinned: drawer.pinned, resizing: card.resizing, progress: active ? card.progress : 0,
                     overshoot: active ? card.overshoot : 0, card: identity(card),
                     rect: [card.x, card.y, card.width, card.height],
                     destination: [card.destination.x, card.destination.y, card.destination.width, card.destination.height],

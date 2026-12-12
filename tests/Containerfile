@@ -9,7 +9,7 @@ RUN pacman -Syu --noconfirm --needed archlinux-keyring ca-certificates curl pyth
     pacman-key --lsign-key 96931E5592F2E127F0E123B864AD2920C9156585 && \
     printf '\n[home_Vercixx_eonOS]\nSigLevel = Required\nServer = https://download.opensuse.org/repositories/home:/Vercixx:/eonOS/standard/$arch\n' >> /etc/pacman.conf && \
     pacman -Syu --noconfirm --needed \
-      bc bubblewrap cliphist dbus ffmpeg git greetd grim hyprland illogical-impulse-quickshell-git \
+      bc bubblewrap cliphist dbus ffmpeg git greetd grim hyprland imagemagick illogical-impulse-quickshell-git \
       illogical-impulse-microtex-git eon-ii-venv jq kirigami libnotify libpulse libxkbcommon mesa \
       nodejs pipewire pipewire-pulse pkgconf python-gobject qt6-5compat qt6-imageformats \
       qt6-multimedia qt6-positioning qt6-quicktimeline qt6-svg qt6-virtualkeyboard qt6-wayland \

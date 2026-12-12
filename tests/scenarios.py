@@ -48,6 +48,15 @@ def panels(session):
         session.layer(search)
         session.ipc("search", "close")
         session.layer(search, False)
+        if family == "waffle":
+            session.ipc("search", "workspacesToggle")
+            session.layer("wTaskView")
+            session.ipc("taskView", "close")
+            session.layer("wTaskView", False)
+            session.ipc("search", "clipboardToggle")
+            session.layer("wStartMenu")
+            session.ipc("search", "close")
+            session.layer("wStartMenu", False)
         session.ipc("session", "open")
         session.layer("session")
         session.ipc("session", "close")
@@ -119,27 +128,37 @@ def drawer_point(layer, item):
 
 
 def drawers(session):
-    session.config({"bar": {"layout": {"left": [["resources"]], "center": [["clock"]], "right": []},
-                            "tooltips": {"clickToShow": True}}})
     session.fixture("OutsideDrawer")
     for vertical, at_end in ((False, False), (False, True), (True, False), (True, True)):
         session.config({"bar": {"vertical": vertical, "bottom": at_end}})
-        options = session.wait(lambda: results if len(results := drawer_items(session, vertical, at_end)) >= 2 else False,
-                               f"clickable drawers for vertical={vertical}, far edge={at_end}")
-        layer = next(layer for screen, layer in session.layer("bar") if screen == PRIMARY)
-        drawer, other = options[:2]
+
+        def ready():
+            layer = next((layer for screen, layer in session.layers("bar") if screen == PRIMARY), None)
+            if not layer:
+                return None
+            items = drawer_items(session, vertical, at_end)
+            if vertical:
+                positioned = layer["h"] == 720 and layer["x"] == (1280 - layer["w"] if at_end else 0)
+            else:
+                positioned = layer["w"] == 1280 and layer["y"] == (720 - layer["h"] if at_end else 0)
+            if positioned and len(items) == 2:
+                return layer, items
+
+        layer, (drawer, other) = session.wait(ready, f"clickable drawers for vertical={vertical}, far edge={at_end}")
 
         def state(item=drawer):
             return next((entry for entry in session.snapshot()["drawers"] if entry["id"] == item["id"]), {})
 
         def active(item=drawer, settled=False):
             current = state(item)
-            return current if current.get("active") and (not settled or current["progress"] == 1) else False
+            if not current.get("active") or settled and (current["progress"] != 1 or current["resizing"]):
+                return False
+            return current
 
         point = drawer_point(layer, drawer)
         session.click(*point)
         if session.low_effects:
-            opened = session.wait(lambda: active(settled=True), "drawer opens")
+            opened = session.wait(lambda: active(settled=True), f"drawer opens at {point}")
             session.click(*drawer_point(layer, other))
             handoff = session.wait(lambda: active(other, settled=True), "drawer hands off")
             assert handoff["card"] == opened["card"]
@@ -326,10 +345,13 @@ def services(session):
 
     session.wait(tray, "D-Bus tray fixture registration")
     session.ipc("mediaControls", "toggle")
-    session.layer("mediaControls")
+    session.wait(lambda: any(d["media"] and d["active"] and d["pinned"] and d["progress"] == 1 and d["control"]
+                             for d in session.snapshot()["drawers"]), "media drawer shows player controls")
     session.ipc("mpris", "playPause")
-    logfile = ARTIFACTS / "dbus-fixtures.log"
-    session.wait(lambda: "Player PlayPause" in logfile.read_text(), "MPRIS command reaches fixture")
+    session.wait(lambda: b"'Paused'" in session.run(
+        "gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.IITest",
+        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.freedesktop.DBus.Properties.Get",
+        "org.mpris.MediaPlayer2.Player", "PlaybackStatus").stdout, "MPRIS player pauses")
     session.stop_fixtures()
     session.wait(lambda: not tray(), "tray fixture disappears after bus disconnect")
     session.ipc("mpris", "playPause")
@@ -358,13 +380,19 @@ def restart(session):
     session.wait(lambda: b"Failed to deserialize json:" in (ARTIFACTS / "quickshell.log").read_bytes()[before_errors:],
                  "malformed config was read")
     assert session.snapshot()["family"] == "waffle"
+    session.write_config(json.dumps({**json.loads(saved), "panelFamily": "ii"}))
+    session.wait(lambda: session.snapshot()["family"] == "ii", "valid config reloads")
     session.write_config(saved)
+    session.wait(lambda: session.snapshot()["family"] == "waffle", "saved config reloads")
     session.ipc("panelFamily", "cycle")
     session.wait(lambda: session.snapshot()["family"] == "classic", "valid writes recover")
     session.wait(lambda: json.loads(CONFIG_FILE.read_text()).get("panelFamily") == "classic", "recovered config persists")
-    assert session.ipc("missing-test-target", "missing", check=False).returncode != 0
-    assert session.ipc("panelFamily", "cycle", "ignored-invalid-argument", check=False).returncode != 0
-    assert session.snapshot()["configReady"]
+    result = session.ipc("missing-test-target", "missing", check=False)
+    assert b"Target not found." in result.stdout + result.stderr
+    result = session.ipc("panelFamily", "cycle", "ignored-invalid-argument", check=False)
+    assert b"Too many arguments" in result.stdout + result.stderr
+    state = session.snapshot()
+    assert state["configReady"] and state["family"] == "classic"
     original_mode = stat.S_IMODE(CONFIG_FILE.stat().st_mode)
     try:
         CONFIG_FILE.chmod(0o400)
@@ -490,7 +518,8 @@ def stress(session, profile, seed, duration, replay=None):
             monitors = session.output(not dual)
             dual = not dual
         elif kind == "bad-ipc":
-            assert session.ipc("missing-test-target", "missing", check=False).returncode != 0
+            result = session.ipc("missing-test-target", "missing", check=False)
+            assert b"Target not found." in result.stdout + result.stderr
 
     sanitize()
     deadline = time.monotonic() + duration

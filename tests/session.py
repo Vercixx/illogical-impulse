@@ -28,6 +28,7 @@ PRIMARY = "II-1"
 SECONDARY = "II-2"
 CI_HYPRLAND = """
 hl.config({
+    ecosystem = { no_update_news = true, no_donation_nag = true },
     animations = { enabled = false },
     xwayland = { enabled = false },
     decoration = {
@@ -498,12 +499,15 @@ class Session:
         return frame
 
     def verify_input(self, title="InputCheck"):
-        window = self.fixture(title)
         log = ARTIFACTS / f"client-{title}.log"
+        offset = log.stat().st_size if log.exists() else 0
+        window = self.fixture(title)
         midpoint = [position + size // 2 for position, size in zip(window["at"], window["size"])]
+        self.input(self.move(midpoint[0] - 20, midpoint[1]))
+        self.wait(lambda: "pointer enter" in log.read_text()[offset:], "pointer enters fixture")
         self.click(*midpoint)
         self.chord(30)
-        self.wait(lambda: all(event in log.read_text() for event in ("key 30 1", "button 272 1", "keyboard enter")),
+        self.wait(lambda: all(event in log.read_text()[offset:] for event in ("key 30 1", "button 272 1", "keyboard enter")),
                   "fixture receives keyboard, pointer, and focus")
         self.close_fixture(title)
 
@@ -516,12 +520,16 @@ class Session:
         return rss, fds, len(children), layers
 
     def diagnostics(self):
+        crashes = Path("/home/test/.cache/quickshell/crashes")
+        if crashes.is_dir():
+            shutil.copytree(crashes, ARTIFACTS / "quickshell-crashes", dirs_exist_ok=True)
         if not self.env.get("HYPRLAND_INSTANCE_SIGNATURE"):
             return
         try:
             summary = {name: self.state(name) for name in ("clients", "layers", "monitors", "workspaces")}
             (ARTIFACTS / "failure-state.json").write_text(json.dumps(summary, indent=2))
             self.capture(retain=True)
+            (ARTIFACTS / "probe-state.json").write_text(json.dumps(self.snapshot(), indent=2))
         except Exception as error:
             print(f"Diagnostics unavailable: {error}", file=sys.stderr)
 
@@ -539,6 +547,11 @@ def main():
         session = Session(stack)
         try:
             session.install()
+            if case not in SMOKE:
+                session.config({"lock": {"useHyprlock": True}})
+            if case == "drawers":
+                session.config({"bar": {"layout": {"left": [["resources"]], "center": [["clock"]], "right": []},
+                                        "tooltips": {"clickToShow": True}}})
             session.start_services()
             manifest = {
                 name: command(name, "--version", check=False).stdout.decode(errors="replace").strip()

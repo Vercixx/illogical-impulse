@@ -57,6 +57,12 @@ ShellRoot {
 
     // Panel families
     property list<string> families: ["ii", "waffle", "classic"]
+    property string requestedFamily: Config.ready ? Config.options.panelFamily : ""
+    property string loadedFamily: ""
+    onRequestedFamilyChanged: {
+        loadedFamily = ""
+        Qt.callLater(() => loadedFamily = requestedFamily)
+    }
     function cyclePanelFamily() {
         const currentIndex = families.indexOf(Config.options.panelFamily)
         const nextIndex = (currentIndex + 1) % families.length
@@ -66,7 +72,7 @@ ShellRoot {
     component PanelFamilyLoader: LazyLoader {
         required property string identifier
         property bool extraCondition: true
-        active: Config.ready && Config.options.panelFamily === identifier && extraCondition
+        active: loadedFamily === identifier && extraCondition
     }
     
     PanelFamilyLoader {

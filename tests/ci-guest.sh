@@ -21,7 +21,7 @@ printf '%s\n' 'Server = https://archive.archlinux.org/repos/2026/12/01/$repo/os/
 pacman-key --init
 pacman-key --populate archlinux
 packages=(
-    bash bc bubblewrap cliphist dbus ffmpeg gcc git grim hyprland jq kirigami libnotify libpulse libxkbcommon
+    bash bc bubblewrap cliphist dbus ffmpeg gcc git grim hyprland imagemagick jq kirigami libnotify libpulse libxkbcommon
     mesa nodejs pipewire pipewire-pulse pkgconf python python-gobject
     qt6-5compat qt6-imageformats qt6-multimedia qt6-positioning qt6-quicktimeline qt6-svg qt6-virtualkeyboard qt6-wayland
     quickshell seatd syntax-highlighting ttf-dejavu wayland wayland-protocols wireplumber wl-clipboard

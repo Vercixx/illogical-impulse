@@ -89,6 +89,12 @@ Scope {
         function toggle() {
             GlobalStates.searchOpen = !GlobalStates.searchOpen;
         }
+        function workspacesToggle() {
+            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
+        }
+        function clipboardToggle() {
+            root.toggleClipboard();
+        }
         function close() {
             GlobalStates.searchOpen = false;
         }

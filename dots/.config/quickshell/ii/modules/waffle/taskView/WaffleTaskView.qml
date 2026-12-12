@@ -13,9 +13,6 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 Scope {
-    id: overviewScope
-    property bool dontAutoCancelSearch: false
-
     Variants {
         id: overviewVariants
         model: Quickshell.screens
@@ -77,12 +74,9 @@ Scope {
     }
 
     IpcHandler {
-        target: "search"
+        target: "taskView"
 
         function toggle() {
-            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
-        }
-        function workspacesToggle() {
             GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
         }
         function close() {
@@ -90,12 +84,6 @@ Scope {
         }
         function open() {
             GlobalStates.overviewOpen = true;
-        }
-        function toggleReleaseInterrupt() {
-            GlobalStates.superReleaseMightTrigger = false;
-        }
-        function clipboardToggle() {
-            overviewScope.toggleClipboard();
         }
     }
 

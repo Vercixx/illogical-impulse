@@ -28,6 +28,7 @@ static struct xkb_state *keys;
 static bool pressed[KEY_MAX + 1], buttons[KEY_MAX + 1];
 static struct wl_surface *surface;
 static struct wl_buffer *buffer;
+static int32_t surface_width, surface_height;
 
 static void fail(const char *message) {
     fprintf(stderr, "%s\n", message);
@@ -233,16 +234,40 @@ static void ping(void *data, struct xdg_wm_base *base, uint32_t serial) {
     xdg_wm_base_pong(base, serial);
 }
 
+static void resize(void *data, struct xdg_toplevel *window, int32_t width, int32_t height, struct wl_array *states) {
+    (void)data; (void)window; (void)states;
+    if (!width) width = 320;
+    if (!height) height = 200;
+    if (width <= 0 || height <= 0 || width > INT32_MAX / 4 / height)
+        fail("Invalid fixture size");
+    if (surface_width == width && surface_height == height)
+        return;
+    surface_width = width;
+    surface_height = height;
+    if (buffer)
+        wl_buffer_destroy(buffer);
+    int fd = memfd_create("fixture", MFD_CLOEXEC);
+    const size_t size = width * height * 4;
+    if (fd < 0 || ftruncate(fd, size) != 0)
+        fail("Cannot allocate fixture buffer");
+    uint32_t *pixels = mmap(NULL, size, PROT_WRITE, MAP_SHARED, fd, 0);
+    if (pixels == MAP_FAILED)
+        fail("Cannot map fixture buffer");
+    for (size_t i = 0; i < size / sizeof(*pixels); i++)
+        pixels[i] = 0xFF246A83;
+    munmap(pixels, size);
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
+    buffer = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, WL_SHM_FORMAT_XRGB8888);
+    wl_shm_pool_destroy(pool);
+    close(fd);
+}
+
 static void configure(void *data, struct xdg_surface *window, uint32_t serial) {
     (void)data;
     xdg_surface_ack_configure(window, serial);
     wl_surface_attach(surface, buffer, 0, 0);
-    wl_surface_damage(surface, 0, 0, 320, 200);
+    wl_surface_damage(surface, 0, 0, surface_width, surface_height);
     wl_surface_commit(surface);
-}
-
-static void resize(void *data, struct xdg_toplevel *window, int32_t width, int32_t height, struct wl_array *states) {
-    (void)data; (void)window; (void)width; (void)height; (void)states;
 }
 
 static void close_window(void *data, struct xdg_toplevel *window) {
@@ -257,20 +282,6 @@ static void fixture(const char *title) {
     static const struct xdg_wm_base_listener wm_listener = {.ping = ping};
     static const struct xdg_surface_listener surface_listener = {.configure = configure};
     static const struct xdg_toplevel_listener window_listener = {.configure = resize, .close = close_window};
-    int fd = memfd_create("fixture", MFD_CLOEXEC);
-    const size_t size = 320 * 200 * 4;
-    if (fd < 0 || ftruncate(fd, size) != 0)
-        fail("Cannot allocate fixture buffer");
-    uint32_t *pixels = mmap(NULL, size, PROT_WRITE, MAP_SHARED, fd, 0);
-    if (pixels == MAP_FAILED)
-        fail("Cannot map fixture buffer");
-    for (size_t i = 0; i < size / sizeof(*pixels); i++)
-        pixels[i] = 0xFF246A83;
-    munmap(pixels, size);
-    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
-    buffer = wl_shm_pool_create_buffer(pool, 0, 320, 200, 320 * 4, WL_SHM_FORMAT_XRGB8888);
-    wl_shm_pool_destroy(pool);
-    close(fd);
     wl_seat_add_listener(seat, &seat_listener, NULL);
     xdg_wm_base_add_listener(wm, &wm_listener, NULL);
     surface = wl_compositor_create_surface(compositor);
