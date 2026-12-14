@@ -21,7 +21,7 @@ Item {
     property string subscribedKey: ""
 
     readonly property int compactRowHeight: Math.ceil(excerptFont.height)
-    implicitHeight: root.compact && root.followsPlayback ? 3 * compactRowHeight + 2 * lyricsList.spacing : 0
+    implicitHeight: root.compact && root.followsPlayback ? 3 * compactRowHeight + 2 * lyricsList.spacing + attribution.height : 0
 
     function subscribe() {
         if (root.subscribedKey === root.lookupKey)
@@ -48,7 +48,10 @@ Item {
 
     ListView {
         id: lyricsList
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: attribution.top
         clip: true
         interactive: !root.compact
         spacing: root.compact ? 2 : 8
@@ -58,10 +61,8 @@ Item {
             if (root.compact && !root.followsPlayback)
                 return [];
             if (!root.followsPlayback && root.result?.plain)
-                return root.result.plain.split(/\r?\n/);
-            const lines = root.syncedLines.map(line => line.text);
-            // The empty lead-in keeps the first timed line below center until it starts.
-            return root.compact ? [""].concat(lines) : lines;
+                return root.result.plain.split(/\r?\n/).map(text => ({ text }));
+            return root.compact ? [{ text: "" }].concat(root.syncedLines) : root.syncedLines;
         }
         currentIndex: root.compact && root.followsPlayback ? root.currentLine + 1 : root.currentLine
         highlight: Item {}
@@ -79,16 +80,18 @@ Item {
         }
 
         delegate: StyledText {
-            required property string modelData
+            required property var modelData
+            readonly property bool highlightsWords: activeLine && (modelData.words?.length ?? 0) > 0
             readonly property bool activeLine: root.currentLine >= 0 && ListView.isCurrentItem
             width: root.compact ? lyricsList.width : lyricsList.width - 16
             height: root.compact ? root.compactRowHeight : implicitHeight
             horizontalAlignment: root.compact ? Text.AlignHCenter : undefined
-            textFormat: Text.PlainText
+            textFormat: highlightsWords ? Text.StyledText : Text.PlainText
+            Accessible.name: modelData.text
             wrapMode: root.compact ? Text.NoWrap : Text.Wrap
             elide: root.compact ? Text.ElideRight : Text.ElideNone
-            text: modelData
-            color: activeLine && !root.compact ? Appearance.colors.colPrimary : root.lineColor
+            text: highlightsWords ? Lrc.highlightedText(modelData, root.player.position, Appearance.colors.colPrimary.toString()) : modelData.text
+            color: activeLine && !root.compact && !highlightsWords ? Appearance.colors.colPrimary : root.lineColor
             font.pixelSize: root.compact ? Appearance.font.pixelSize.small : Appearance.font.pixelSize.large
             font.bold: activeLine
             opacity: !root.followsPlayback || activeLine ? 1 : (root.compact ? 0.65 : 0.7)
@@ -100,6 +103,24 @@ Item {
                 animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
             }
         }
+    }
+
+    StyledText {
+        id: attribution
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.result?.source === "lrc.red" && lyricsList.count > 0
+        height: visible ? implicitHeight : 0
+        font.pixelSize: Appearance.font.pixelSize.small
+        textFormat: Text.StyledText
+        text: '<a href="https://lrc.red/">LRC.RED</a>'
+        linkColor: root.lineColor
+        activeFocusOnTab: visible
+        Accessible.role: Accessible.Link
+        Accessible.name: "LRC.RED"
+        Accessible.onPressAction: Qt.openUrlExternally("https://lrc.red/")
+        Keys.onReturnPressed: Qt.openUrlExternally("https://lrc.red/")
+        onLinkActivated: link => Qt.openUrlExternally(link)
     }
 
     StyledText {
