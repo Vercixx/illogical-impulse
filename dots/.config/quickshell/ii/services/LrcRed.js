@@ -69,15 +69,18 @@ function parse(document) {
 function candidates(hits) {
     if (!Array.isArray(hits))
         return [];
-    return hits.flatMap((hit, index) => {
+    const songs = [];
+    for (let index = 0; index < hits.length; index++) {
+        const hit = hits[index];
         if (typeof hit?.isrc !== "string" || !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(hit.isrc) || typeof hit.artist !== "string")
-            return [];
-        return [{
+            continue;
+        songs.push({
             id: index + 1,
             name: hit.title,
             artists: [{ name: hit.artist }],
             album: { name: hit.album },
             duration: typeof hit.duration === "number" && hit.duration > 0 ? hit.duration * 1000 : NaN
-        }];
-    });
+        });
+    }
+    return songs;
 }
