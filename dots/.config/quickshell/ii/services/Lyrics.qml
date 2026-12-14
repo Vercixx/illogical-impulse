@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import "Lrc.js" as Lrc
+import "LrcRed.js" as LrcRed
 import "NetEase.js" as NetEase
 
 Singleton {
@@ -13,6 +14,8 @@ Singleton {
     property var request: null
     property string requesting: ""
     property double nextRequestAt: 0
+    property double lrcRedRetryAt: 0
+    property var timeoutHandler: null
 
     function trackQuery(player) {
         const title = player?.trackTitle?.trim();
@@ -80,25 +83,61 @@ Singleton {
         }
 
         root.requesting = key;
-        root.sendRequest(`https://lrclib.net/api/get?${key}`, root.handleLrclib);
+        if (Date.now() >= root.lrcRedRetryAt)
+            root.searchLrcRed();
+        else
+            root.fetchLrclib();
     }
 
-    function sendRequest(url, handleBody) {
+    function fetchLrclib() {
+        root.sendRequest(`https://lrclib.net/api/get?${root.requesting}`, root.handleLrclib);
+    }
+
+    function searchLrcRed() {
+        const track = root.requestedTrack();
+        const query = encodeURIComponent(`${track.track_name} ${track.artist_name}`);
+        root.sendRequest(`https://lrc.red/search.json?q=${query}`, response => {
+            const id = NetEase.matchTrack(LrcRed.candidates(response?.hits), track);
+            if (!id) {
+                root.fetchLrclib();
+                return;
+            }
+
+            const isrc = response.hits[id - 1].isrc;
+            root.sendRequest(`https://lrc.red/s/${isrc}.ttml`, document => {
+                const lines = LrcRed.parse(document);
+                if (lines.length)
+                    root.finish({ status: "ready", lines, plain: "", source: "lrc.red" });
+                else
+                    root.fetchLrclib();
+            }, true, true);
+        }, true);
+    }
+
+    function sendRequest(url, handleBody, lrcRed = false, xml = false) {
         if (root.request)
             root.request.onreadystatechange = null;
         const xhr = new XMLHttpRequest();
         root.request = xhr;
         xhr.open("GET", url);
-        xhr.setRequestHeader("User-Agent", "illogical-impulse (https://github.com/Vercixx/illogical-impulse)");
+        xhr.setRequestHeader("User-Agent", "illogical-impulse (https://github.com/Vercixx/illogical-impulse; vercixx4@gmail.com)");
         xhr.onreadystatechange = () => {
             if (xhr.readyState === XMLHttpRequest.DONE && root.request === xhr)
-                root.handleResponse(xhr, handleBody);
+                root.handleResponse(xhr, handleBody, lrcRed, xml);
+        };
+        root.timeoutHandler = () => {
+            xhr.onreadystatechange = null;
+            xhr.abort();
+            if (lrcRed && root.users.has(root.requesting))
+                root.fetchLrclib();
+            else
+                root.finish(root.users.has(root.requesting) ? { status: "error" } : null);
         };
         timeout.restart();
         xhr.send();
     }
 
-    function handleResponse(xhr, handleBody) {
+    function handleResponse(xhr, handleBody, lrcRed, xml) {
         if (!root.users.has(root.requesting)) {
             root.finish(null);
             return;
@@ -107,19 +146,28 @@ Singleton {
             const header = xhr.getResponseHeader("Retry-After");
             const wait = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
             const delay = Number.isFinite(wait) ? Math.max(300, wait) : 1000;
-            root.nextRequestAt = Date.now() + delay * (1 + Math.random() * 0.3);
+            const retryAt = Date.now() + delay * (1 + Math.random() * 0.3);
+            if (lrcRed)
+                root.lrcRedRetryAt = retryAt;
+            else
+                root.nextRequestAt = retryAt;
         }
         if (xhr.status === 404) {
             handleBody(null);
         } else if (xhr.status === 200) {
             let body;
             try {
-                body = JSON.parse(xhr.responseText);
+                body = xml ? xhr.responseXML : JSON.parse(xhr.responseText);
             } catch (error) {
-                root.finish({ status: "error" });
+                if (lrcRed)
+                    root.fetchLrclib();
+                else
+                    root.finish({ status: "error" });
                 return;
             }
             handleBody(body);
+        } else if (lrcRed) {
+            root.fetchLrclib();
         } else {
             root.finish({ status: "error" });
         }
@@ -137,12 +185,17 @@ Singleton {
         }
     }
 
-    function searchNetEase() {
+    function requestedTrack() {
         const track = {};
         for (const field of root.requesting.split("&")) {
             const [name, value] = field.split("=");
             track[name] = decodeURIComponent(value);
         }
+        return track;
+    }
+
+    function searchNetEase() {
+        const track = root.requestedTrack();
         const search = encodeURIComponent(`${track.track_name} ${track.artist_name}`);
         root.sendRequest(`https://music.163.com/api/search/get?type=1&limit=10&s=${search}`, response => {
             if (response && response.code !== 200) {
@@ -174,6 +227,7 @@ Singleton {
         root.requesting = "";
         root.nextRequestAt = Math.max(root.nextRequestAt, Date.now() + 300);
         timeout.stop();
+        root.timeoutHandler = null;
         if (result && root.users.has(key))
             root.store(key, result);
         wake.restart();
@@ -193,10 +247,6 @@ Singleton {
     Timer {
         id: timeout
         interval: 8000
-        onTriggered: {
-            const xhr = root.request;
-            root.finish({ status: "error" });
-            xhr.abort();
-        }
+        onTriggered: root.timeoutHandler?.()
     }
 }

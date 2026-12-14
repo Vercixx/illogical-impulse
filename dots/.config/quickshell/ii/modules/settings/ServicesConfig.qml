@@ -183,7 +183,7 @@ ContentPage {
             onCheckedChanged: Config.options.media.showLyrics = checked
 
             StyledToolTip {
-                text: Translation.tr("Sends track details to LRCLIB and, if needed, NetEase while a media player view is open.")
+                text: Translation.tr("Sends track details to LRC.RED and, if needed, LRCLIB and NetEase while a media player view is open.")
             }
         }
     }
