@@ -121,7 +121,7 @@ Scope {
             Connections {
                 target: root
                 function onFocusedScreenChanged() {
-                    osdRoot.screen = root.focusedScreen;
+                    if (root.focusedScreen) osdRoot.screen = root.focusedScreen;
                 }
             }
 

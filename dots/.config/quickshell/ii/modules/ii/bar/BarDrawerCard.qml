@@ -18,7 +18,10 @@ DrawerCard {
     readonly property real pad: 10
     readonly property real gap: 6
     readonly property real margin: Appearance.sizes.elevationMargin
-    onClosed: barWindow.activeDrawer = null
+    onClosed: Qt.callLater(releaseDrawer)
+    function releaseDrawer() {
+        if (!open && progress === 0) barWindow.activeDrawer = null;
+    }
     function measureTrigger() {
         const target = drawer?.hoverTarget;
         if (target)

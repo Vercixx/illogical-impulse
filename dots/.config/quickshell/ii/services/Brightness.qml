@@ -134,9 +134,11 @@ Singleton {
         readonly property Process initProc: Process {
             stdout: SplitParser {
                 onRead: data => {
-                    const [, , , current, max] = data.split(" ");
-                    monitor.rawMaxBrightness = parseInt(max);
-                    monitor.brightness = parseInt(current) / monitor.rawMaxBrightness;
+                    const [, , , current, max] = data.trim().split(/\s+/).map(Number);
+                    if (!Number.isInteger(max) || max <= 0 || !Number.isInteger(current) || current < 0 || current > max)
+                        return;
+                    monitor.rawMaxBrightness = max;
+                    monitor.brightness = current / max;
                     monitor.ready = true;
                 }
             }

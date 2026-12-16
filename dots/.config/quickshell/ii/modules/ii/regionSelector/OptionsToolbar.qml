@@ -19,7 +19,7 @@ Toolbar {
 
     // Use a synchronizer on these
     property var action
-    property var selectionMode
+    property alias selectionMode: tabBar.currentIndex
     // Signals
     signal dismiss()
 
@@ -29,9 +29,5 @@ Toolbar {
             {"icon": "activity_zone", "name": Translation.tr("Rect")},
             {"icon": "gesture", "name": Translation.tr("Circle")}
         ]
-        currentIndex: root.selectionMode === RegionSelection.SelectionMode.RectCorners ? 0 : 1
-        onCurrentIndexChanged: {
-            root.selectionMode = currentIndex === 0 ? RegionSelection.SelectionMode.RectCorners : RegionSelection.SelectionMode.Circle;
-        }
     }
 }
