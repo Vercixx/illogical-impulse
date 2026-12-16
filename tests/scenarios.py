@@ -395,13 +395,16 @@ def desktop(session):
                             input=image, capture_output=True, check=True, timeout=5)
     assert sample.stdout == bytes(FIXTURE_LEFT), "Selection did not copy the fixture"
     session.request("dispatch", "hl.dsp.window.close()")
-    session.ipc("session", "open")
-    session.layer("session")
+
+    def open_session_menu():
+        session.ipc("session", "open")
+        session.layer("session")
+        session.wait(lambda: session.snapshot()["sessionFocus"] == "lock", "session menu has keyboard focus")
+
+    open_session_menu()
     session.chord(ESC)
     session.layer("session", False)
-    session.ipc("session", "open")
-    session.layer("session")
-    session.wait(lambda: session.snapshot()["sessionFocus"] == "lock", "session menu has keyboard focus")
+    open_session_menu()
     session.chord(106)
     session.wait(lambda: session.snapshot()["sessionFocus"] == "sleep", "Right selects sleep")
     session.chord(28)
