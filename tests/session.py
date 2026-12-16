@@ -47,7 +47,27 @@ hl.config({
 })
 """
 LOG_LIMIT = 4 * 1024 * 1024
-QML_ERROR = re.compile(r"(TypeError|ReferenceError|SyntaxError|Cannot assign|failed to load configuration)", re.I)
+QML_ERROR = re.compile(
+    r"TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|: Error:|Cannot assign|Unable to assign|"
+    r"Binding loop detected|Cannot anchor|failed to load configuration|Failed to deserialize json:", re.I)
+
+
+def check_qml(case, directory):
+    findings = set()
+    for name in ("quickshell.log", "settings.log"):
+        log = directory / name
+        if name == "settings.log" and not log.exists():
+            continue
+        with log.open(errors="replace") as stream:
+            for line in stream:
+                if not QML_ERROR.search(line):
+                    continue
+                if case == "restart" and "Config.qml[" in line and "Failed to deserialize json: unterminated object" in line:
+                    continue
+                findings.add(f"{name}: {line.strip()}")
+    if findings:
+        (directory / "qml-errors.log").write_text("\n".join(sorted(findings)) + "\n")
+        raise AssertionError("Unexpected QML errors:\n" + "\n".join(sorted(findings)[:8]))
 
 
 def isolation():
@@ -151,9 +171,11 @@ class Session:
         self.shell = None
         self.env = os.environ.copy()
         self.low_effects = self.env.get("II_TEST_PROFILE") == "ci"
+        self.render = self.env.get("QSG_RHI_BACKEND") == "opengl"
         if self.low_effects:
-            self.env.update(LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2",
-                            QT_QUICK_BACKEND="software", QSG_RENDER_LOOP="basic")
+            self.env.update(LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2", QSG_RENDER_LOOP="basic")
+            if not self.render:
+                self.env["QT_QUICK_BACKEND"] = "software"
         self.windows = {}
         self.event_stream = None
         self.event_buffer = b""
@@ -230,9 +252,11 @@ class Session:
         path.replace(CONFIG_FILE)
 
     def start_services(self):
-        for tool in ("pipewire", "wireplumber", "pipewire-pulse"):
+        self.resources.enter_context(process(["pipewire"], ARTIFACTS / "pipewire.log"))
+        self.wait(lambda: (RUNTIME / "pipewire-0").is_socket() and command("wpctl", "status").returncode == 0,
+                  "private PipeWire server")
+        for tool in ("wireplumber", "pipewire-pulse"):
             self.resources.enter_context(process([tool], ARTIFACTS / (tool + ".log")))
-        self.wait(lambda: (RUNTIME / "pipewire-0").is_socket(), "private PipeWire socket")
         self.wait(lambda: (RUNTIME / "pulse/native").is_socket(), "private Pulse socket")
         self.wait(lambda: command("pactl", "load-module", "module-null-sink", "sink_name=ii_test_speakers").stdout,
                   "private null sink module")
@@ -279,7 +303,12 @@ class Session:
     def ipc(self, target, function, *args, check=True):
         result = command("qs", "ipc", "--pid", str(self.shell), "call", target, function, *args,
                          env=self.env, check=check)
-        return result.stdout.decode(errors="replace").strip() if check else result
+        if not check:
+            return result
+        output = result.stdout.decode(errors="replace").strip()
+        if result.stderr or (output and target != "testProbe"):
+            raise RuntimeError(f"Unexpected IPC reply for {target}.{function}: {output} {result.stderr!r}")
+        return output
 
     def snapshot(self):
         return json.loads(self.ipc("testProbe", "snapshot"))
@@ -473,6 +502,10 @@ class Session:
             with self.event_file.open("ab") as log:
                 log.write(data)
 
+    def clear_events(self):
+        self.read_events()
+        self.events.clear()
+
     def event(self, prefix, predicate=lambda _: True):
         return self.wait(lambda: next((line for line in reversed(self.events)
                                       if line.startswith(prefix + ">>") and predicate(line)), None),
@@ -578,6 +611,8 @@ def main():
                 session.ipc("onboarding", "finish")
                 session.layer("onboarding", False)
                 session.verify_input()
+            if session.render:
+                session.wait(lambda: any(w["opengl"] for w in session.snapshot()["wallpapers"]), "Qt OpenGL backend")
             if case in SMOKE:
                 SMOKE[case](session)
             else:
@@ -588,12 +623,10 @@ def main():
                     profile, trace = ("single" if case == "stress-single" else "dual"), None
                 stress(session, profile, int(seed), int(duration), trace)
             session.snapshot()
-            findings = set()
-            for line in (ARTIFACTS / "quickshell.log").read_text(errors="replace").splitlines():
-                if QML_ERROR.search(line):
-                    findings.add(line)
-            if findings:
-                (ARTIFACTS / "qml-errors.log").write_text("\n".join(sorted(findings)) + "\n")
+            check_qml(case, ARTIFACTS)
+            commands = ARTIFACTS / "commands.log"
+            if commands.exists():
+                assert "NaN%" not in commands.read_text(), "Invalid brightness command"
         except (Exception, SystemExit):
             session.diagnostics()
             raise

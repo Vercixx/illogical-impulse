@@ -254,7 +254,7 @@ static void resize(void *data, struct xdg_toplevel *window, int32_t width, int32
     if (pixels == MAP_FAILED)
         fail("Cannot map fixture buffer");
     for (size_t i = 0; i < size / sizeof(*pixels); i++)
-        pixels[i] = 0xFF246A83;
+        pixels[i] = i % width < (size_t)width / 2 ? 0xFF246A83 : 0xFFCC572D;
     munmap(pixels, size);
     struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
     buffer = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, WL_SHM_FORMAT_XRGB8888);

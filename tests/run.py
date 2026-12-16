@@ -28,13 +28,15 @@ def arguments():
                                      epilog="Use ./test.sh --ci to boot a disposable QEMU guest.")
     parser.add_argument("--profile", choices=["visual", "ci"], default="visual",
                         help="visual checks or functional checks with compositor effects disabled")
-    parser.add_argument("--suite", choices=["unit", "smoke", "stress", "all"], default="all")
+    parser.add_argument("--suite", choices=["unit", "smoke", "stress", "render", "all"], default="all")
     parser.add_argument("--case", choices=(*UNITS, *SMOKE, *STRESS))
     parser.add_argument("--seed", type=int, help="run one stress seed")
     parser.add_argument("--replay", type=Path, help="replay an actions.jsonl artifact")
     parser.add_argument("--artifacts", type=Path, help="directory in which to create a private results folder")
     parser.add_argument("--soak-seconds", type=int, help="duration of the soak case (default 1800)")
     args = parser.parse_args()
+    if args.suite == "render" and (args.case or args.seed is not None or args.soak_seconds is not None):
+        parser.error("--suite render runs the fixed rendering cases")
     if args.replay and (args.case or args.seed is not None or args.soak_seconds is not None or args.suite != "all"):
         parser.error("--replay cannot be combined with suite, case, seed or soak options")
     if args.seed is not None and (not 0 <= args.seed < 2**64 or args.suite in ("unit", "smoke", "all") and not args.case):
@@ -47,6 +49,8 @@ def arguments():
 
 
 def cases(args):
+    if args.suite == "render":
+        return [(name, None, 0) for name in ("windows", "drawers", "wallpaper")]
     if args.replay:
         profile, _ = load_trace(args.replay)
         return [(f"stress-{profile}", None, 0)]
@@ -265,6 +269,8 @@ def main():
                     graphical = name not in UNITS
                     command = sandbox(source, output, sentinel, abstract, parent if graphical else None, nodes,
                                       helper if graphical else None, seat if graphical else None, args.profile)
+                    if args.suite == "render":
+                        command.extend(("--setenv", "QSG_RHI_BACKEND", "opengl"))
                     if graphical:
                         command.extend(("dbus-run-session", "--"))
                     command.extend(("python3", "-B", "/src/tests/session.py", name, str(seed or 0), str(duration)))

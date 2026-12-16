@@ -10,7 +10,7 @@ import unittest
 
 from run import cases, execute, FIXED_SEEDS
 from scenarios import generate, load_trace, rgba_png
-from session import ppm
+from session import check_qml, ppm
 
 
 class HarnessTests(unittest.TestCase):
@@ -22,6 +22,23 @@ class HarnessTests(unittest.TestCase):
         self.assertNotIn(("wallpaper-software", None, 0), selected)
         self.assertEqual(tuple(seed for name, seed, _ in selected if name.startswith("stress-")), FIXED_SEEDS)
         self.assertIn(("soak", FIXED_SEEDS[0], 1800), selected)
+        args.suite = "render"
+        self.assertEqual([case for case, _, _ in cases(args)], ["windows", "drawers", "wallpaper"])
+
+    def test_qml_errors_fail_the_case(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            log = path / "quickshell.log"
+            log.write_text("Config.qml[78:9]: Failed to deserialize json: unterminated object\n")
+            check_qml("restart", path)
+            with self.assertRaisesRegex(AssertionError, "deserialize"):
+                check_qml("panels", path)
+            for message in ("Binding loop detected", "Unable to assign double to int", "ReferenceError: windowData"):
+                with self.subTest(message=message):
+                    (path / "settings.log").write_text(message)
+                    with self.assertRaisesRegex(AssertionError, "settings.log"):
+                        check_qml("restart", path)
+                    self.assertIn(message, (path / "qml-errors.log").read_text())
 
     def test_seed_and_trace_replay(self):
         actions = list(itertools.islice(generate("dual", 42), 2000))

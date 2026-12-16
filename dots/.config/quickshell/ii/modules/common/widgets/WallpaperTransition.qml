@@ -36,6 +36,7 @@ Item {
     readonly property int shaderIndex: WallpaperEffects.names.indexOf(activeEffect)
     readonly property real fadeInEnd: 0.85
     readonly property bool testSoftware: GraphicsInfo.api === GraphicsInfo.Software
+    readonly property bool testOpenGL: GraphicsInfo.api === GraphicsInfo.OpenGL
     readonly property bool testShaderActive: shaderLoader.item !== null
     readonly property real testZoom: foreground.scale
     clip: true

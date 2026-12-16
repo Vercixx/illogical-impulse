@@ -2,6 +2,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import stat
 import struct
 import subprocess
@@ -12,6 +13,8 @@ import zlib
 
 PRIMARY = "II-1"
 SECONDARY = "II-2"
+FIXTURE_LEFT = (36, 106, 131)
+FIXTURE_RIGHT = (204, 87, 45)
 ARTIFACTS = Path("/artifacts")
 CONFIG_FILE = Path("/home/test/.config/illogical-impulse/config.json")
 SUPER, ALT, SHIFT, CTRL, ESC = 125, 56, 42, 29, 1
@@ -55,6 +58,7 @@ def panels(session):
             session.layer("wTaskView", False)
             session.ipc("search", "clipboardToggle")
             session.layer("wStartMenu")
+            session.wait(lambda: session.snapshot()["clipboardMode"], "Waffle clipboard search mode")
             session.ipc("search", "close")
             session.layer("wStartMenu", False)
         session.ipc("session", "open")
@@ -73,28 +77,42 @@ def drag(session, start, end):
 
 
 def windows(session):
-    session.fixture("WindowA")
+    first = session.fixture("WindowA")
     second = session.fixture("WindowB")
     session.event("openwindow", lambda line: "WindowB" in line)
+    session.wait(lambda: session.snapshot()["windowOrder"] == [second["address"], first["address"]],
+                 "shell sees both windows in focus order")
     session.chord(ALT, 15)
     session.wait(lambda: session.state("activewindow").get("title") == "WindowA", "Alt+Tab focus handoff")
     session.chord(SUPER, LETTER["f"])
     session.wait(lambda: session.state("activewindow").get("fullscreen") == 2, "client fullscreen")
     session.chord(SUPER, LETTER["f"])
-    session.wait(lambda: not session.state("activewindow").get("fullscreen"), "fullscreen exit")
+    session.wait(lambda: session.state("activewindow").get("fullscreen") == 0, "fullscreen exit")
     session.request("dispatch", 'hl.dsp.window.float({action = "set"})')
     session.chord(SUPER, LETTER["p"])
     session.wait(lambda: session.state("activewindow").get("pinned"), "client pinned")
     session.chord(SUPER, LETTER["p"])
+    session.wait(lambda: session.state("activewindow").get("pinned") is False, "client unpinned")
     session.request("dispatch", 'hl.dsp.focus({workspace = "2"})')
     session.wait(lambda: session.state("activeworkspace")["id"] == 2, "workspace 2")
     session.request("dispatch", 'hl.dsp.focus({workspace = "1"})')
     session.wait(lambda: session.state("activeworkspace")["id"] == 1, "workspace 1")
     session.close_fixture("WindowB")
     session.event("closewindow", lambda line: second["address"].removeprefix("0x") in line)
+    if session.render:
+        _, _, before = session.capture()
     session.ipc("search", "open")
     session.layer("overview")
     session.event("screencastv2", lambda line: line == "screencastv2>>1,window,WindowA")
+    if session.render:
+        def preview_visible():
+            width, height, pixel = session.capture()
+            return any(pixel(x, y) == FIXTURE_LEFT and pixel(x + 64, y) == FIXTURE_RIGHT
+                       and before(x + 64, y) != FIXTURE_RIGHT
+                       for y in range(height // 4, height // 2, 8) for x in range(0, width // 4 - 64, 8))
+
+        session.wait(preview_visible, "both fixture colors inside the first workspace preview")
+        session.capture(retain=True)
     session.close_fixture("WindowA")
     session.ipc("search", "close")
     session.layer("overview", False)
@@ -105,16 +123,31 @@ def drift(session):
     session.request("eval", 'hl.config({general = {layout = "lua:drift"}})')
     session.wait(lambda: session.state("activeworkspace").get("tiledLayout") == "lua:drift"
                  or "lua:drift" in session.hyprctl("getoption", "general:layout"), "Drift layout")
+
+    def camera():
+        event = session.event("custom", lambda line: line.startswith("custom>>drift>>cam "))
+        match = re.fullmatch(r"custom>>drift>>cam (\d+) (-?\d+) (-?\d+)", event)
+        assert match, event
+        workspace, x, y = map(int, match.groups())
+        assert workspace == session.state("activeworkspace")["id"], event
+        return x, y
+
     first = session.fixture("DriftWindowA")
     session.fixture("DriftWindowB")
-    session.read_events()
-    session.events.clear()
+
+    def position():
+        return next(w["at"] for w in session.state("clients") if w["address"] == first["address"])
+
+    before = position()
+    x, y = camera()
+    session.clear_events()
     session.chord(CTRL, SUPER, 106)
-    session.event("custom", lambda event: event.startswith("custom>>drift>>cam "))
-    session.wait(lambda: any(window["address"] == first["address"] and window["at"] != first["at"]
-                             for window in session.state("clients")), "Drift pan moves a fixture")
+    after_x, after_y = camera()
+    assert after_x > x and after_y == y, (x, y, after_x, after_y)
+    session.wait(lambda: position() == [before[0] - (after_x - x), before[1]], "Drift pan matches camera motion")
     session.close_fixture("DriftWindowB")
     session.close_fixture("DriftWindowA")
+    session.clear_events()
     session.request("reload")
     session.event("configreloaded")
     session.verify_input("PostDriftInput")
@@ -161,12 +194,21 @@ def drawers(session):
             return current
 
         point = drawer_point(layer, drawer)
+        if session.render:
+            _, _, before = session.capture()
         session.click(*point)
         if session.low_effects:
             opened = session.wait(lambda: active(settled=True), f"drawer opens at {point}")
             session.click(*drawer_point(layer, other))
             handoff = session.wait(lambda: active(other, settled=True), "drawer hands off")
             assert handoff["card"] == opened["card"]
+            for card in (opened, handoff):
+                assert card["visible"] and card["control"] and card["rect"] == card["destination"], card
+            if session.render:
+                x = round(layer["x"] + handoff["center"]["x"])
+                y = round(layer["y"] + handoff["center"]["y"])
+                session.wait(lambda: session.capture()[2](x, y) != before(x, y), "drawer paints over the fixture")
+                session.capture(retain=True)
             session.click(640, 360)
             session.wait(lambda: not active(other), "outside click dismisses drawer")
             continue
@@ -206,19 +248,36 @@ def drawers(session):
 
 def outputs(session):
     session.output(True)
-    session.wait(lambda: len(session.layers("bar")) == 2, "bar on both monitors")
+
+    def bars():
+        return sorted(screen for screen, _ in session.layers("bar"))
+
+    session.wait(lambda: bars() == [PRIMARY, SECONDARY], "bar on both monitors")
     secondary = next(m for m in session.monitors() if m["name"] == SECONDARY)
     assert math.isclose(secondary["scale"], 1.25)
     session.input(session.move(1600, 360), "key 42 1", "button 272 1", "scroll -2")
     session.ipc("sidebarRight", "toggle")
     session.output(False)
     session.input("key 42 0", "button 272 0")
-    session.wait(lambda: len(session.layers("bar")) == 1, "bar on remaining monitor")
+    session.wait(lambda: bars() == [PRIMARY], "bar on remaining monitor")
     session.event("monitorremoved", lambda line: SECONDARY in line)
+    session.ipc("sidebarRight", "close")
+    session.click(640, 360)
+    session.fixture("Hotplug")
     session.output(True)
-    session.wait(lambda: len(session.layers("bar")) == 2, "bar on reattached monitor")
+    session.wait(lambda: bars() == [PRIMARY, SECONDARY], "bar on reattached monitor")
     session.capture(SECONDARY, retain=True)
+    session.click(1600, 360)
+    session.wait(lambda: any(m["name"] == SECONDARY and m["focused"] for m in session.monitors()), "secondary focused")
+    session.ipc("search", "open")
+    session.layer("overview")
+    session.ipc("osdVolume", "trigger")
+    session.layer("onScreenDisplay")
     session.output(False)
+    session.ipc("search", "close")
+    session.layer("overview", False)
+    session.wait(lambda: bars() == [PRIMARY], "bar after focused monitor removal")
+    session.close_fixture("Hotplug")
     session.verify_input()
 
 
@@ -248,13 +307,16 @@ def wallpaper(session, software=False):
 
     session.wait(lambda: shown("red"), "initial wallpaper")
     if session.low_effects:
-        assert state()["software"], "CI wallpaper is using a shader-enabled renderer"
+        assert state()["software"] == (not session.render), "Unexpected Qt graphics backend"
+        session.wait(lambda: session.capture()[2](250, 225) == colors["red"][:3], "red wallpaper pixels")
         session.config({"background": {"wallpaperPath": str(files["blue"])}})
-        session.wait(lambda: shown("blue"), "wallpaper changes in software mode")
+        session.wait(lambda: shown("blue"), "wallpaper changes")
+        session.wait(lambda: session.capture()[2](250, 225) == colors["blue"][:3], "blue wallpaper pixels")
         assert state()["progress"] == 0 and not state()["shader"]
         session.config({"background": {"wallpaperPath": "/tmp/missing.png"}})
         session.wait(lambda: "missing.png" in state().get("incoming", ""), "missing wallpaper attempted")
         assert "blue.png" in state()["source"], "Missing wallpaper replaced the current one"
+        assert session.capture(retain=True)[2](250, 225) == colors["blue"][:3]
         session.config({"background": {"wallpaperPath": ""}})
         session.wait(lambda: not state().get("source") and not state().get("incoming"), "wallpaper cleared")
         return
@@ -309,7 +371,7 @@ def desktop(session):
         session.chord(57 if char == " " else LETTER[char])
     session.chord(28)
     session.wait(lambda: any(w["title"] == from_search for w in session.state("clients")), "fixture launches from search")
-    session.request("dispatch", "hl.dsp.window.close()")
+    session.wait(lambda: session.capture()[2](400, 360) == FIXTURE_LEFT, "fixture ready for screenshot")
     session.layer("overview", False)
     session.run("notify-send", "--app-name=II Test", "Fixture notification", "A test body")
     session.layer("notificationPopup")
@@ -327,6 +389,12 @@ def desktop(session):
     session.layer("regionSelector", False)
     session.wait(lambda: b"image/png" in session.run("wl-paste", "--list-types", check=False).stdout,
                  "screen selection copies PNG to clipboard")
+    image = session.run("wl-paste", "-t", "image/png").stdout
+    assert image.startswith(b"\x89PNG\r\n\x1a\n") and struct.unpack(">II", image[16:24]) == (320, 240)
+    sample = subprocess.run(["magick", "png:-", "-crop", "1x1+80+120", "-depth", "8", "rgb:-"],
+                            input=image, capture_output=True, check=True, timeout=5)
+    assert sample.stdout == bytes(FIXTURE_LEFT), "Selection did not copy the fixture"
+    session.request("dispatch", "hl.dsp.window.close()")
     session.ipc("session", "open")
     session.layer("session")
     session.chord(ESC)
@@ -364,9 +432,12 @@ def services(session):
     session.ipc("mpris", "playPause")
     session.start_fixtures()
     session.wait(tray, "tray fixture re-registers after recovery")
+    session.layer("onScreenDisplay", False)
     session.run("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.66")
     session.wait(lambda: b"0.66" in session.run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").stdout,
                  "private sink volume")
+    session.layer("onScreenDisplay")
+    session.layer("onScreenDisplay", False)
     session.ipc("osdVolume", "trigger")
     session.layer("onScreenDisplay")
     session.layer("onScreenDisplay", False)
@@ -379,6 +450,7 @@ def restart(session):
     assert session.snapshot()["family"] == "waffle"
     settings = session.spawn(["qs", "-p", CONFIG_FILE.parent.parent / "quickshell/ii/settings.qml"], "settings.log")
     session.wait(lambda: any(w["pid"] == settings.pid for w in session.state("clients")), "settings window")
+    session.clear_events()
     session.request("reload")
     session.event("configreloaded")
     saved = CONFIG_FILE.read_text()
@@ -415,6 +487,7 @@ def restart(session):
     session.close()
     session.start()
     assert session.env["HYPRLAND_INSTANCE_SIGNATURE"] != before
+    assert session.snapshot()["family"] == "classic"
     session.layer("bar")
     session.verify_input("RestartInputCheck")
 
@@ -528,7 +601,20 @@ def stress(session, profile, seed, duration, replay=None):
             result = session.ipc("missing-test-target", "missing", check=False)
             assert b"Target not found." in result.stdout + result.stderr
 
+    def exercise_controls():
+        session.request("dispatch", 'hl.dsp.focus({workspace = "2"})')
+        session.wait(lambda: session.state("activeworkspace")["id"] == 2, "stress workspace switch")
+        session.request("dispatch", 'hl.dsp.focus({workspace = "1"})')
+        session.wait(lambda: session.state("activeworkspace")["id"] == 1, "stress workspace return")
+        for target, layer in working.items():
+            session.ipc(target, "toggle")
+            session.layer(layer)
+            session.ipc(target, "close")
+            session.layer(layer, False)
+        session.verify_input("StressInput")
+
     sanitize()
+    exercise_controls()
     deadline = time.monotonic() + duration
     samples = []
     with (
@@ -551,6 +637,8 @@ def stress(session, profile, seed, duration, replay=None):
                 assert session.snapshot()["configReady"]
                 if len(samples) < 3 or i % 500 == 499:
                     sanitize()
+                    if actions % 2000 == 0:
+                        exercise_controls()
                     sample = session.resources_snapshot()
                     metrics.write(json.dumps({"actions": i + 1, "rssKiB": sample[0], "fds": sample[1],
                                               "children": sample[2], "layers": sample[3]}) + "\n")
