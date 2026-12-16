@@ -281,6 +281,7 @@
   "Show lyrics": "Показывать текст песен",
   "Sends track details to LRC.RED and, if needed, LRCLIB and NetEase while a media player view is open.": "Отправляет данные о треке в LRC.RED и при необходимости в LRCLIB и NetEase, пока открыт проигрыватель.",
   "Lyrics unavailable": "Текст песни недоступен",
+  "Provided by %1": "Предоставлено %1",
   "Could not load lyrics": "Не удалось загрузить текст песни",
   "Loading lyrics…": "Загрузка текста песни…",
   "Math result": "Результат вычисления",

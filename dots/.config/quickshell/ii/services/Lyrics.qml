@@ -107,7 +107,7 @@ Singleton {
             root.sendRequest(`https://lrc.red/s/${isrc}.ttml`, document => {
                 const lines = LrcRed.parse(document);
                 if (lines.length)
-                    root.finish({ status: "ready", lines, plain: "", source: "lrc.red" });
+                    root.finish({ status: "ready", lines, plain: "", sourceName: "LRC.RED", sourceUrl: `https://lrc.red/s/${isrc}` });
                 else
                     root.fetchLrclib();
             }, true, true);
@@ -179,7 +179,8 @@ Singleton {
         if (lyrics?.instrumental) {
             root.finish({ status: "unavailable" });
         } else if (lines.length || plain.length) {
-            root.finish({ status: "ready", lines, plain });
+            const sourceUrl = Number.isSafeInteger(lyrics.id) && lyrics.id > 0 ? `https://lrclib.net/tracks/${lyrics.id}` : "https://lrclib.net/";
+            root.finish({ status: "ready", lines, plain, sourceName: "LRCLIB", sourceUrl });
         } else {
             root.searchNetEase();
         }
@@ -204,20 +205,22 @@ Singleton {
             }
             const id = NetEase.matchTrack(response?.result?.songs, track);
             if (id)
-                root.sendRequest(`https://music.163.com/api/song/lyric?id=${id}&lv=1`, root.handleNetEaseLyrics);
+                root.sendRequest(`https://music.163.com/api/song/lyric?id=${id}&lv=1`, lyrics => root.handleNetEaseLyrics(lyrics, id));
             else
                 root.finish({ status: "unavailable" });
         });
     }
 
-    function handleNetEaseLyrics(response) {
+    function handleNetEaseLyrics(response, id) {
         if (response && response.code !== 200) {
             root.finish({ status: "error" });
             return;
         }
         const lrc = response?.lrc?.lyric;
         const lines = !response?.nolyric && typeof lrc === "string" ? Lrc.parse(lrc) : [];
-        root.finish(lines.length ? { status: "ready", lines, plain: "" } : { status: "unavailable" });
+        root.finish(lines.length ? {
+            status: "ready", lines, plain: "", sourceName: "NetEase", sourceUrl: `https://music.163.com/song?id=${id}`
+        } : { status: "unavailable" });
     }
 
     function finish(result) {
