@@ -20,6 +20,7 @@ PanelWindow {
         { "kind": "preview", "component": settingsPage, "panels": ["bar", "dock"] },
         { "kind": "cover", "component": tilingPage },
         { "kind": "cover", "component": layoutPage },
+        { "kind": "cover", "component": privacyPage },
         { "kind": "cover", "component": askPage },
         { "kind": "lesson", "component": appsLesson },
         { "kind": "lesson", "component": windowsLesson },
@@ -191,6 +192,18 @@ PanelWindow {
             title: root.isEonOS ? Translation.tr("Welcome to eonOS!") : Translation.tr("Welcome to illogical-impulse!")
             description: Translation.tr("Let's set things up and learn the basics. It only takes a few minutes.")
             showBack: root.pageIndex > 0
+            onNext: root.next()
+            onBack: root.back()
+        }
+    }
+
+    Component {
+        id: privacyPage
+        OnboardingPage {
+            icon: "security"
+            title: Translation.tr("Your privacy matters")
+            description: Translation.tr("Your consent is required to enable some of the services. They do not affect performance and you will be able to change them later in Settings > System > Privacy.")
+            PrivacyOptions {}
             onNext: root.next()
             onBack: root.back()
         }

@@ -52,7 +52,7 @@ function parse(document) {
             const begin = timestamp(attribute(child, "begin"));
             if (name(child) === "span" && Number.isFinite(begin) && text.length > start
                     && (words.length === 0 || words[words.length - 1].end <= start))
-                words.push({ time: begin, start, end: text.length });
+                words.push({ time: begin, until: timestamp(attribute(child, "end")), start, end: text.length });
         }
         for (const child of children(node))
             append(child);
