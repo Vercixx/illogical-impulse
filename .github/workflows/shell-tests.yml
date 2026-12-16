@@ -78,7 +78,17 @@ jobs:
           retention-days: 7
 
   graphics:
-    name: Stress-testing
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Stress-testing
+            suite: all
+            artifact: shell-graphics-results
+          - name: OpenGL rendering
+            suite: render
+            artifact: shell-render-results
     runs-on: ubuntu-latest
     timeout-minutes: 100
     if: github.event_name != 'schedule'
@@ -129,12 +139,12 @@ jobs:
           printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore illogical-impulse-quickshell-git\n' |
             podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
       - name: Run tests
-        run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh
+        run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh --suite "${{ matrix.suite }}"
       - name: Upload results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: shell-graphics-results
+          name: ${{ matrix.artifact }}
           path: ${{ runner.temp }}/ii-results/
           retention-days: 7
 
