@@ -531,7 +531,12 @@ def stress(session, profile, seed, duration, replay=None):
     sanitize()
     deadline = time.monotonic() + duration
     samples = []
-    with (ARTIFACTS / "actions.jsonl").open("w", buffering=1) as trace, (ARTIFACTS / "resources.jsonl").open("w", buffering=1) as metrics:
+    with (
+        (ARTIFACTS / "actions.jsonl").open("w", buffering=1) as trace,
+        (ARTIFACTS / "resources.jsonl").open("w", buffering=1) as metrics,
+        (ARTIFACTS / "descriptors.jsonl").open("w", buffering=1) as descriptors,
+    ):
+        actions = 0
         trace.write(json.dumps({"version": 1, "profile": profile, "seed": seed}) + "\n")
         for i, record in enumerate(replay if replay is not None else generate(profile, seed)):
             if replay is None and (time.monotonic() >= deadline if duration else i >= 2000):
@@ -540,6 +545,7 @@ def stress(session, profile, seed, duration, replay=None):
             trace.write(json.dumps(record) + "\n")
             time.sleep(delay / 1000)
             action(kind, value)
+            actions = i + 1
             session.read_events()
             if i % 100 == 99:
                 assert session.snapshot()["configReady"]
@@ -549,8 +555,10 @@ def stress(session, profile, seed, duration, replay=None):
                     metrics.write(json.dumps({"actions": i + 1, "rssKiB": sample[0], "fds": sample[1],
                                               "children": sample[2], "layers": sample[3]}) + "\n")
                     samples.append(sample)
+                    descriptors.write(json.dumps({"actions": actions, "fds": session.descriptor_snapshot()}) + "\n")
         sanitize()
         samples.append(session.resources_snapshot())
+        descriptors.write(json.dumps({"actions": actions, "final": True, "fds": session.descriptor_snapshot()}) + "\n")
     if len(samples) >= 4:
         warm = [max(values) for values in zip(*samples[:3])]
         last = samples[-1]

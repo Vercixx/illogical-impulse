@@ -511,6 +511,18 @@ class Session:
                   "fixture receives keyboard, pointer, and focus")
         self.close_fixture(title)
 
+    def descriptor_snapshot(self):
+        process = Path(f"/proc/{self.shell}")
+        descriptors = {}
+        for descriptor in (process / "fd").iterdir():
+            try:
+                target = str(descriptor.readlink())
+                info = (process / "fdinfo" / descriptor.name).read_text()
+            except FileNotFoundError:
+                continue
+            descriptors[descriptor.name] = {"target": target, "info": info}
+        return descriptors
+
     def resources_snapshot(self):
         status = Path(f"/proc/{self.shell}/status").read_text()
         rss = int(re.search(r"^VmRSS:\s+(\d+)", status, re.M)[1])

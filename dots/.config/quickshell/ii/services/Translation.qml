@@ -67,6 +67,7 @@ Singleton {
 
     TranslationReader {
         id: generatedTranslationFileView
+        printErrors: false
         translationsDir: root.generatedTranslationsDir
         languageCode: root.languageCode
         onContentLoaded: (data) => {
@@ -160,11 +161,13 @@ Singleton {
                 var jsonData = JSON.parse(textContent);
                 translationReader.contentLoaded(jsonData);
             } catch (e) {
-                console.log("[Translation] Failed to load translations:", e);
+                console.warn("[Translation] Failed to parse", path, e);
                 translationReader.contentLoaded({});
             }
         }
         onLoadFailed: error => {
+            if (!printErrors && error !== FileViewError.FileNotFound)
+                console.warn("[Translation] Failed to read", path, error);
             translationReader.contentLoaded({});
         }
     }
