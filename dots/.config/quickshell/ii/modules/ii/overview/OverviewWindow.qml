@@ -107,6 +107,17 @@ Item { // Window
                 windowPreview.active = true;
             }
         }
+        // Hyprland can reject a frame when a resize changes the buffer constraints mid-capture.
+        Timer {
+            interval: 750
+            running: GlobalStates.overviewOpen && !!root.toplevel
+            onTriggered: {
+                if (windowPreview.item && !windowPreview.item.hasContent) {
+                    windowPreview.active = false;
+                    windowPreview.active = true;
+                }
+            }
+        }
         sourceComponent: ScreencopyView {
             captureSource: GlobalStates.overviewOpen ? root.toplevel : null
             live: true

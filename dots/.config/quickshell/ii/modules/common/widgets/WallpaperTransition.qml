@@ -9,11 +9,7 @@ Item {
     required property string effect
     property string direction: "right"
     property alias duration: animation.duration
-    readonly property url requestedSource: {
-        if (!path) return "";
-        if (path.startsWith("/")) return "file://" + path.split("/").map(encodeURIComponent).join("/");
-        return Qt.resolvedUrl(path);
-    }
+    readonly property url requestedSource: path ? Qt.resolvedUrl(WallpaperEffects.sourceUrl(path)) : ""
     property Component imageComponent: Component {
         Image {
             anchors.fill: parent
