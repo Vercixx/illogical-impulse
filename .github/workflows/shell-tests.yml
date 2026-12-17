@@ -59,7 +59,7 @@ jobs:
           key: ${{ steps.image-cache.outputs.cache-primary-key }}
       - name: Update container packages
         run: |
-          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore illogical-impulse-quickshell-git\n' |
+          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore hyprland --ignore illogical-impulse-quickshell-git\n' |
             podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
       - name: Run unit tests
         run: |
@@ -136,7 +136,7 @@ jobs:
           key: ${{ steps.image-cache.outputs.cache-primary-key }}
       - name: Update container packages
         run: |
-          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore illogical-impulse-quickshell-git\n' |
+          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore hyprland --ignore illogical-impulse-quickshell-git\n' |
             podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
       - name: Run tests
         run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh --suite "${{ matrix.suite }}"
@@ -196,7 +196,7 @@ jobs:
           key: ${{ steps.image-cache.outputs.cache-primary-key }}
       - name: Update container packages
         run: |
-          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore illogical-impulse-quickshell-git\n' |
+          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore hyprland --ignore illogical-impulse-quickshell-git\n' |
             podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
       - name: Run tests
         run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh --case soak --seed "$(date -u +%s)" --soak-seconds 5400
