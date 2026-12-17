@@ -8,6 +8,7 @@ Singleton {
     readonly property bool enabled: Quickshell.env("II_TEST_PROBE") === "1"
     property var drawers: []
     property var wallpapers: []
+    property int brightnessMonitors: 0
     property var identities: []
     property int nextIdentity: 0
     property var ipcMarkers: []
@@ -34,6 +35,7 @@ Singleton {
             stateDirectory: Directories.state,
             ipcMarkers,
             sessionFocus,
+            brightnessMonitors,
             drawers: drawers.filter(drawer => drawer?.barWindow?.drawerCard && drawer.hoverTarget).map(drawer => {
                 const bar = drawer.barWindow;
                 const target = drawer.hoverTarget;

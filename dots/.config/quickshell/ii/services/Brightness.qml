@@ -19,9 +19,7 @@ Singleton {
     signal brightnessChanged()
 
     property var ddcMonitors: []
-    readonly property list<BrightnessMonitor> monitors: Quickshell.screens.map(screen => monitorComp.createObject(root, {
-        screen
-    }))
+    readonly property list<BrightnessMonitor> monitors: screenScopes.instances.map(scope => scope.monitor)
 
     function getMonitorForScreen(screen: ShellScreen): var {
         return monitors.find(m => m.screen === screen);
@@ -95,6 +93,8 @@ Singleton {
         id: monitor
 
         required property ShellScreen screen
+        Component.onCompleted: if (TestProbe.enabled) TestProbe.brightnessMonitors++
+        Component.onDestruction: if (TestProbe.enabled) TestProbe.brightnessMonitors--
         property bool isDdc
         property string busNum
         property int rawMaxBrightness: 100
@@ -179,12 +179,6 @@ Singleton {
         }
     }
 
-    Component {
-        id: monitorComp
-
-        BrightnessMonitor {}
-    }
-
     // Anti-flashbang
     property int workspaceAnimationDelay: 500
     property int contentSwitchDelay: 30
@@ -196,10 +190,12 @@ Singleton {
         return (6.600135 + 216.360356 * Math.pow(Math.E, -0.0811129189 * x)) / 100.0;
     }
     Variants {
+        id: screenScopes
         model: Quickshell.screens
         Scope {
             id: screenScope
             required property var modelData
+            readonly property BrightnessMonitor monitor: BrightnessMonitor { screen: screenScope.modelData }
             property string screenName: modelData.name
             property string screenshotPath: `${root.screenshotDir}/screenshot-${screenName}.png`
             Connections {
@@ -238,7 +234,7 @@ Singleton {
                         Quickshell.execDetached(["rm", screenScope.screenshotPath]); // Cleanup
                         const lightness = lightnessCollector.text
                         const newMultiplier = root.brightnessMultiplierForLightness(parseFloat(lightness))
-                        Brightness.getMonitorForScreen(screenScope.modelData).setBrightnessMultiplier(newMultiplier)
+                        screenScope.monitor.setBrightnessMultiplier(newMultiplier)
                     }
                 }
             }

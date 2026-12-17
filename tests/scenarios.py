@@ -253,6 +253,7 @@ def outputs(session):
         return sorted(screen for screen, _ in session.layers("bar"))
 
     session.wait(lambda: bars() == [PRIMARY, SECONDARY], "bar on both monitors")
+    session.wait(lambda: session.snapshot()["brightnessMonitors"] == 2, "one brightness monitor per screen")
     secondary = next(m for m in session.monitors() if m["name"] == SECONDARY)
     assert math.isclose(secondary["scale"], 1.25)
     session.input(session.move(1600, 360), "key 42 1", "button 272 1", "scroll -2")
@@ -260,6 +261,7 @@ def outputs(session):
     session.output(False)
     session.input("key 42 0", "button 272 0")
     session.wait(lambda: bars() == [PRIMARY], "bar on remaining monitor")
+    session.wait(lambda: session.snapshot()["brightnessMonitors"] == 1, "detached brightness monitor released")
     session.event("monitorremoved", lambda line: SECONDARY in line)
     session.ipc("sidebarRight", "close")
     session.click(640, 360)
