@@ -28,7 +28,6 @@ PRIMARY = "II-1"
 SECONDARY = "II-2"
 CI_HYPRLAND = """
 hl.config({
-    ecosystem = { no_update_news = true, no_donation_nag = true },
     animations = { enabled = false },
     xwayland = { enabled = false },
     decoration = {
@@ -229,6 +228,7 @@ class Session:
             custom.parent.mkdir(exist_ok=True)
             custom.write_text(CI_HYPRLAND)
         (CONFIG / "hypr/monitors.lua").write_text(
+            'hl.config({ecosystem = { no_update_news = true, no_donation_nag = true }})\n'
             'hl.monitor({output = "II-1", mode = "1280x720@60", position = "0x0", scale = 1})\n'
             'hl.monitor({output = "II-2", mode = "1280x720@60", position = "1280x0", scale = 1.25})\n'
             'hl.monitor({output = "", disabled = true})\n'
@@ -615,6 +615,17 @@ def main():
                 session.wait(lambda: any(w["opengl"] for w in session.snapshot()["wallpapers"]), "Qt OpenGL backend")
             if case in SMOKE:
                 SMOKE[case](session)
+                if session.render and case == "drawers":
+                    fixture = SHELL / "bar_drawer_reopen.qml"
+                    shutil.copyfile(DOTFILES / "quickshell/ii/tests" / fixture.name, fixture)
+                    command("qs", "-p", fixture, env=dict(session.env, QSG_FIXED_ANIMATION_STEP="1"), timeout=30)
+                if session.render and case == "wallpaper":
+                    result = session.run("/usr/lib/qt6/bin/qmltestrunner", "-input",
+                                         DOTFILES / "quickshell/ii/tests/tst_wallpapertransition.qml",
+                                         check=False, timeout=60)
+                    print(result.stdout.decode(errors="replace"))
+                    assert result.returncode == 0, result.stderr.decode(errors="replace")
+                    assert b", 0 skipped," in result.stdout, "Wallpaper transition tests were skipped"
             else:
                 replay = ROOT / "replay.jsonl"
                 if replay.exists():

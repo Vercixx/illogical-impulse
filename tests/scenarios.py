@@ -193,6 +193,13 @@ def drawers(session):
                 return False
             return current
 
+        def click_outside(card):
+            x = layer["x"] + card["center"]["x"]
+            y = layer["y"] + card["center"]["y"]
+            target = (1120 if x < 640 else 160, 600 if y < 360 else 120)
+            assert abs(target[0] - x) > card["rect"][2] / 2 or abs(target[1] - y) > card["rect"][3] / 2
+            session.click(*target)
+
         point = drawer_point(layer, drawer)
         if session.render:
             _, _, before = session.capture()
@@ -209,7 +216,7 @@ def drawers(session):
                 y = round(layer["y"] + handoff["center"]["y"])
                 session.wait(lambda: session.capture()[2](x, y) != before(x, y), "drawer paints over the fixture")
                 session.capture(retain=True)
-            session.click(640, 360)
+            click_outside(handoff)
             session.wait(lambda: not active(other), "outside click dismisses drawer")
             continue
         observed = session.wait(lambda: current if (current := active()) and current["overshoot"] > 0 else False,
@@ -228,7 +235,7 @@ def drawers(session):
         handoff = session.wait(lambda: active(other, settled=True), "drawer hands off")
         assert handoff["card"] == opened["card"] and handoff["overshoot"] == 0
         session.capture(retain=True)
-        session.click(640, 360)
+        click_outside(handoff)
         session.wait(lambda: not any(item["active"] for item in drawer_items(session, vertical, at_end)),
                      "outside click dismisses drawer")
         session.config({"bar": {"tooltips": {"clickToShow": False}}})
@@ -239,7 +246,7 @@ def drawers(session):
         pinned = session.wait(lambda: current if (current := active(settled=True)) and current["pinned"] else False,
                               "pin interrupts preview")
         assert pinned["card"] == preview["card"] and pinned["overshoot"] == 0
-        session.click(640, 360)
+        click_outside(pinned)
         session.wait(lambda: not active(), "pinned hover drawer closes")
         session.config({"bar": {"tooltips": {"clickToShow": True}}})
     session.close_fixture("OutsideDrawer")
@@ -307,18 +314,28 @@ def wallpaper(session, software=False):
     def shown(name):
         return name + ".png" in state().get("source", "") and not state().get("incoming")
 
+    def samples(retain=False):
+        width, height, pixel = session.capture(retain=retain)
+        return [pixel(width * x // 16, height * y // 16) for y in range(2, 15) for x in range(1, 16)]
+
+    def painted(name, retain=False):
+        pixels = samples(retain)
+        return pixels.count(colors[name][:3]) > len(pixels) // 2
+
     session.wait(lambda: shown("red"), "initial wallpaper")
+    session.wait(lambda: math.isclose(session.snapshot()["wallpaperVibrancy"] or 0, 0.75, abs_tol=0.01),
+                 "color quantizer reads the red wallpaper with a hash in its path")
     if session.low_effects:
         assert state()["software"] == (not session.render), "Unexpected Qt graphics backend"
-        session.wait(lambda: session.capture()[2](250, 225) == colors["red"][:3], "red wallpaper pixels")
+        session.wait(lambda: painted("red"), "red wallpaper pixels")
         session.config({"background": {"wallpaperPath": str(files["blue"])}})
         session.wait(lambda: shown("blue"), "wallpaper changes")
-        session.wait(lambda: session.capture()[2](250, 225) == colors["blue"][:3], "blue wallpaper pixels")
+        session.wait(lambda: painted("blue"), "blue wallpaper pixels")
         assert state()["progress"] == 0 and not state()["shader"]
         session.config({"background": {"wallpaperPath": "/tmp/missing.png"}})
         session.wait(lambda: "missing.png" in state().get("incoming", ""), "missing wallpaper attempted")
         assert "blue.png" in state()["source"], "Missing wallpaper replaced the current one"
-        assert session.capture(retain=True)[2](250, 225) == colors["blue"][:3]
+        assert painted("blue", retain=True)
         session.config({"background": {"wallpaperPath": ""}})
         session.wait(lambda: not state().get("source") and not state().get("incoming"), "wallpaper cleared")
         return
@@ -332,7 +349,7 @@ def wallpaper(session, software=False):
         session.config({"background": {"transition": effect, "transitionDuration": 1400,
                                        "slideDirection": direction, "wipeDirection": direction,
                                        "wallpaperPath": str(files[after])}})
-        active = session.wait(lambda: value if 0.3 < (value := state()).get("progress", 0) < 0.7 else False,
+        active = session.wait(lambda: value if 0.44 < (value := state()).get("progress", 0) < 0.7 else False,
                               f"{effect} intermediate frame")
         assert active["duration"] == 1400 and active["effect"] == effect
         shader = index >= 8
@@ -341,14 +358,12 @@ def wallpaper(session, software=False):
             assert active["direction"] == direction
         if effect == "zoom":
             assert active["zoom"] > 1
-        width, height, pixel = session.capture(retain=True)
-        samples = [pixel(width * x // 8, height * y // 8) for x, y in ((2, 2), (3, 5), (4, 4), (5, 3), (6, 6))]
-        assert any(p[0] >= 15 for p in samples) and any(p[2] >= 15 for p in samples), (effect, direction, samples)
+        pixels = samples(retain=True)
+        for channel in (0, 2):
+            assert sum(p[channel] - p[1] >= 15 for p in pixels) >= 3, (effect, direction, channel)
         session.wait(lambda: shown(after), f"{effect} settles")
         assert state()["progress"] == 0 and not state()["shader"]
-        _, _, final = session.capture()
-        color_channel = 0 if after == "red" else 2
-        assert final(width // 3, height // 3)[color_channel] >= 200
+        session.wait(lambda: painted(after), f"{effect} paints {after}")
 
     session.config({"background": {"transition": "wipe", "transitionDuration": 0, "wallpaperPath": str(files["clear"])}})
     session.wait(lambda: shown("clear"), "transparent wallpaper with zero-duration transition")

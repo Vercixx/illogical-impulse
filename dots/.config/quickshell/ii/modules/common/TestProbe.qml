@@ -36,6 +36,7 @@ Singleton {
             ipcMarkers,
             sessionFocus,
             brightnessMonitors,
+            wallpaperVibrancy: Appearance.wallpaperVibrancy,
             drawers: drawers.filter(drawer => drawer?.barWindow?.drawerCard && drawer.hoverTarget).map(drawer => {
                 const bar = drawer.barWindow;
                 const target = drawer.hoverTarget;

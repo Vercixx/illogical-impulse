@@ -108,7 +108,7 @@ PanelWindow {
         PauseAnimation { duration: 600 }
         ScriptAction { script: {
             win.check(card.y === win.thickness + card.gap && win.peakY >= card.y + 7 && win.peakY <= card.y + 9.01,
-                "Direct opening did not overshoot and settle as expected");
+                `Unexpected drawer opening: peak=${win.peakY}, y=${card.y}, depth=${card.targetDepth}, progress=${card.progress}`);
             win.originalControl = win.control;
             drawer.toggle();
         } }
