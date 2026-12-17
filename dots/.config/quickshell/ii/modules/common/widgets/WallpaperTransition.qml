@@ -9,11 +9,7 @@ Item {
     required property string effect
     property string direction: "right"
     property alias duration: animation.duration
-    readonly property url requestedSource: {
-        if (!path) return "";
-        if (path.startsWith("/")) return "file://" + path.split("/").map(encodeURIComponent).join("/");
-        return Qt.resolvedUrl(path);
-    }
+    readonly property url requestedSource: path ? Qt.resolvedUrl(WallpaperEffects.sourceUrl(path)) : ""
     property Component imageComponent: Component {
         Image {
             anchors.fill: parent
@@ -35,6 +31,10 @@ Item {
     readonly property bool fading: !wiping && !sliding
     readonly property int shaderIndex: WallpaperEffects.names.indexOf(activeEffect)
     readonly property real fadeInEnd: 0.85
+    readonly property bool testSoftware: GraphicsInfo.api === GraphicsInfo.Software
+    readonly property bool testOpenGL: GraphicsInfo.api === GraphicsInfo.OpenGL
+    readonly property bool testShaderActive: shaderLoader.item !== null
+    readonly property real testZoom: foreground.scale
     clip: true
 
     function discard(image) {
@@ -118,6 +118,7 @@ Item {
         }
     }
     Loader {
+        id: shaderLoader
         anchors.fill: parent
         active: root.shaderIndex >= 0 && root.progress > 0 && GraphicsInfo.api !== GraphicsInfo.Software
         sourceComponent: ShaderEffect {

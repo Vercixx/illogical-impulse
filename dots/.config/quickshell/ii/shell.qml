@@ -21,6 +21,23 @@ import Quickshell.Hyprland
 ShellRoot {
     id: root
 
+    LazyLoader {
+        active: TestProbe.enabled
+        component: Scope {
+            IpcHandler {
+                target: "testProbe"
+                function snapshot(): string { return TestProbe.snapshot(); }
+            }
+            Connections {
+                target: Hyprland
+                function onRawEvent(event) {
+                    if (event.name === "custom" && event.data.startsWith("ii-test:"))
+                        TestProbe.ipcMarkers = TestProbe.ipcMarkers.slice(-31).concat(event.data);
+                }
+            }
+        }
+    }
+
     // Stuff for every panel family
     ReloadPopup {}
     OnboardingOverlay {}
@@ -40,6 +57,12 @@ ShellRoot {
 
     // Panel families
     property list<string> families: ["ii", "waffle", "classic"]
+    property string requestedFamily: Config.ready ? Config.options.panelFamily : ""
+    property string loadedFamily: ""
+    onRequestedFamilyChanged: {
+        loadedFamily = ""
+        Qt.callLater(() => loadedFamily = requestedFamily)
+    }
     function cyclePanelFamily() {
         const currentIndex = families.indexOf(Config.options.panelFamily)
         const nextIndex = (currentIndex + 1) % families.length
@@ -49,7 +72,7 @@ ShellRoot {
     component PanelFamilyLoader: LazyLoader {
         required property string identifier
         property bool extraCondition: true
-        active: Config.ready && Config.options.panelFamily === identifier && extraCondition
+        active: loadedFamily === identifier && extraCondition
     }
     
     PanelFamilyLoader {

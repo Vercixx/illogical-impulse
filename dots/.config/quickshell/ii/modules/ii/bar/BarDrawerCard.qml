@@ -10,6 +10,7 @@ DrawerCard {
     readonly property Item drawer: barWindow.activeDrawer
     open: drawer?.open ?? false
     readonly property bool pinned: drawer?.pinned ?? false
+    readonly property Item testControls: body.item?.testControls ?? null
     readonly property bool hovered: cardHover.hovered || bridgeHover.hovered
     readonly property Item hoverBridge: open && drawer?.hoverEnabled ? bridge : null
     vertical: barWindow.vertical
@@ -17,7 +18,10 @@ DrawerCard {
     readonly property real pad: 10
     readonly property real gap: 6
     readonly property real margin: Appearance.sizes.elevationMargin
-    onClosed: barWindow.activeDrawer = null
+    onClosed: Qt.callLater(releaseDrawer)
+    function releaseDrawer() {
+        if (!open && progress === 0) barWindow.activeDrawer = null;
+    }
     function measureTrigger() {
         const target = drawer?.hoverTarget;
         if (target)

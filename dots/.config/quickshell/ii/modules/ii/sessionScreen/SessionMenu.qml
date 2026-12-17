@@ -19,6 +19,13 @@ FocusScope {
 
     signal closed()
 
+    Binding {
+        when: TestProbe.enabled && !root.lockContext
+        target: TestProbe
+        property: "sessionFocus"
+        value: sessionLock.activeFocus ? "lock" : sessionSleep.activeFocus ? "sleep" : ""
+    }
+
     Component.onCompleted: {
         SessionWarnings.refresh();
         Session.refreshWindowsBootEntry();

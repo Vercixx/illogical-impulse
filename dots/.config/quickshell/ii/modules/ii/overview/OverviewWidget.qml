@@ -20,7 +20,7 @@ Item {
     readonly property int effectiveActiveWorkspaceId: Math.max(1, Math.min(100, monitor?.activeWorkspace?.id ?? 1))
     readonly property int workspacesShown: Config.options.overview.rows * Config.options.overview.columns
     readonly property int workspaceGroup: Math.floor((effectiveActiveWorkspaceId - 1) / workspacesShown)
-    property bool monitorIsFocused: (Hyprland.focusedMonitor?.name == monitor.name)
+    property bool monitorIsFocused: !!monitor && Hyprland.focusedMonitor === monitor
     property var windows: HyprlandData.windowList
     property var windowByAddress: HyprlandData.windowByAddress
     property var windowAddresses: HyprlandData.addresses
@@ -28,17 +28,16 @@ Item {
     property real scale: Config.options.overview.scale
     property color activeBorderColor: Appearance.colors.colSecondary
 
-    property real workspaceImplicitWidth: (monitorData?.transform % 2 === 1) ? 
-        ((monitor.height - monitorData?.reserved[0] - monitorData?.reserved[2]) * root.scale / monitor.scale) :
-        ((monitor.width - monitorData?.reserved[0] - monitorData?.reserved[2]) * root.scale / monitor.scale)
-    property real workspaceImplicitHeight: (monitorData?.transform % 2 === 1) ? 
-        ((monitor.width - monitorData?.reserved[1] - monitorData?.reserved[3]) * root.scale / monitor.scale) :
-        ((monitor.height - monitorData?.reserved[1] - monitorData?.reserved[3]) * root.scale / monitor.scale)
+    readonly property bool rotated: monitorData?.transform % 2 === 1
+    property real workspaceImplicitWidth: monitor && monitorData
+        ? ((rotated ? monitor.height : monitor.width) - monitorData.reserved[0] - monitorData.reserved[2]) * root.scale / monitor.scale : 0
+    property real workspaceImplicitHeight: monitor && monitorData
+        ? ((rotated ? monitor.width : monitor.height) - monitorData.reserved[1] - monitorData.reserved[3]) * root.scale / monitor.scale : 0
     property real largeWorkspaceRadius: Appearance.rounding.large
     property real smallWorkspaceRadius: Appearance.rounding.verysmall
 
     property real workspaceNumberMargin: 80
-    property real workspaceNumberSize: 250 * monitor.scale
+    property real workspaceNumberSize: 250 * (monitor?.scale ?? 1)
     property int workspaceZ: 0
     property int windowZ: 1
     property int windowDraggingZ: 99999
@@ -187,24 +186,24 @@ Item {
                 delegate: OverviewWindow {
                     id: window
                     required property var modelData
-                    property int monitorId: windowData?.monitor
+                    property int monitorId: windowData?.monitor ?? -1
                     property var monitor: HyprlandData.monitors.find(m => m.id == monitorId)
-                    property var address: `0x${modelData.HyprlandToplevel.address}`
+                    property var address: `0x${modelData.HyprlandToplevel?.address}`
                     toplevel: modelData
                     monitorData: this.monitor
                     scale: root.scale
-                    widgetMonitor: HyprlandData.monitors.find(m => m.id == root.monitor.id)
+                    widgetMonitor: root.monitorData
                     windowData: windowByAddress[address]
 
                     property bool atInitPosition: (initX == x && initY == y)
 
                     // Offset on the canvas
-                    property int workspaceColIndex: getWsColumn(windowData?.workspace.id)
-                    property int workspaceRowIndex: getWsRow(windowData?.workspace.id)
+                    property int workspaceColIndex: getWsColumn(windowData?.workspace?.id ?? root.effectiveActiveWorkspaceId)
+                    property int workspaceRowIndex: getWsRow(windowData?.workspace?.id ?? root.effectiveActiveWorkspaceId)
                     xOffset: (root.workspaceImplicitWidth + workspaceSpacing) * workspaceColIndex
                     yOffset: (root.workspaceImplicitHeight + workspaceSpacing) * workspaceRowIndex
-                    property real xWithinWorkspaceWidget: Math.max((windowData?.at[0] - (monitor?.x ?? 0) - monitorData?.reserved[0]) * root.scale, 0)
-                    property real yWithinWorkspaceWidget: Math.max((windowData?.at[1] - (monitor?.y ?? 0) - monitorData?.reserved[1]) * root.scale, 0)
+                    property real xWithinWorkspaceWidget: Math.max(((windowData?.at[0] ?? 0) - (monitor?.x ?? 0) - (monitorData?.reserved[0] ?? 0)) * root.scale, 0)
+                    property real yWithinWorkspaceWidget: Math.max(((windowData?.at[1] ?? 0) - (monitor?.y ?? 0) - (monitorData?.reserved[1] ?? 0)) * root.scale, 0)
 
                     // Radius
                     property real minRadius: Appearance.rounding.small
@@ -240,7 +239,7 @@ Item {
                         }
                     }
 
-                    z: Drag.active ? root.windowDraggingZ : (root.windowZ + windowData?.floating + windowData?.fullscreen * 2)
+                    z: Drag.active ? root.windowDraggingZ : (root.windowZ + (windowData?.floating ?? false) + (windowData?.fullscreen ?? 0) * 2)
                     Drag.hotSpot.x: width / 2
                     Drag.hotSpot.y: height / 2
                     MouseArea {
@@ -252,7 +251,8 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         drag.target: parent
                         onPressed: (mouse) => {
-                            root.draggingFromWorkspace = windowData?.workspace.id
+                            if (!window.windowData) return;
+                            root.draggingFromWorkspace = window.windowData.workspace.id
                             window.pressed = true
                             window.Drag.active = true
                             window.Drag.source = window
@@ -265,7 +265,8 @@ Item {
                             window.pressed = false
                             window.Drag.active = false
                             root.draggingFromWorkspace = -1
-                            if (targetWorkspace !== -1 && targetWorkspace !== windowData?.workspace.id) {
+                            if (!window.windowData || !root.screen || !root.workspaceImplicitWidth || !root.workspaceImplicitHeight) return;
+                            if (targetWorkspace !== -1 && targetWorkspace !== window.windowData.workspace.id) {
                                 Hyprland.dispatch(`hl.dsp.window.move({ workspace = ${targetWorkspace}, follow = false, window = "address:${window.windowData?.address}" })`)
                                 updateWindowPosition.restart()
                             }
@@ -280,14 +281,14 @@ Item {
                             }
                         }
                         onClicked: (event) => {
-                            if (!windowData) return;
+                            if (!window.windowData) return;
 
                             if (event.button === Qt.LeftButton) {
                                 GlobalStates.overviewOpen = false
-                                Hyprland.dispatch(`hl.dsp.focus({window = "address:${windowData.address}"})`)
+                                Hyprland.dispatch(`hl.dsp.focus({window = "address:${window.windowData.address}"})`)
                                 event.accepted = true
                             } else if (event.button === Qt.MiddleButton) {
-                                Hyprland.dispatch(`hl.dsp.window.close({window = "address:${windowData.address}"})`)
+                                Hyprland.dispatch(`hl.dsp.window.close({window = "address:${window.windowData.address}"})`)
                                 event.accepted = true
                             }
                         }
@@ -295,7 +296,7 @@ Item {
                         StyledToolTip {
                             extraVisibleCondition: false
                             alternativeVisibleCondition: dragArea.containsMouse && !window.Drag.active
-                            text: `${windowData?.title}\n[${windowData?.class}] ${windowData?.xwayland ? "[XWayland] " : ""}`
+                            text: `${window.windowData?.title}\n[${window.windowData?.class}] ${window.windowData?.xwayland ? "[XWayland] " : ""}`
                         }
                     }
                 }

@@ -1,0 +1,38 @@
+FROM docker.io/archlinux:base-devel AS runtime
+
+RUN pacman -Syu --noconfirm --needed archlinux-keyring ca-certificates curl python && \
+    pacman-key --init && \
+    curl -fsSL 'https://api.opensuse.org/public/source/home:Vercixx:eonOS/_keyinfo' -o /tmp/keyinfo.xml && \
+    python -c 'import xml.etree.ElementTree as E; open("/tmp/eon-obs.pub", "w").write(E.parse("/tmp/keyinfo.xml").findtext("pubkey"))' && \
+    test "$(gpg --show-keys --with-colons /tmp/eon-obs.pub | awk -F: '$1 == "fpr" { print $10; exit }')" = 96931E5592F2E127F0E123B864AD2920C9156585 && \
+    pacman-key --add /tmp/eon-obs.pub && \
+    pacman-key --lsign-key 96931E5592F2E127F0E123B864AD2920C9156585 && \
+    printf '\n[home_Vercixx_eonOS]\nSigLevel = Required\nServer = https://download.opensuse.org/repositories/home:/Vercixx:/eonOS/standard/$arch\n' >> /etc/pacman.conf && \
+    pacman -Syu --noconfirm --needed \
+      bc bubblewrap cliphist dbus ffmpeg git greetd grim hyprland imagemagick illogical-impulse-quickshell-git \
+      illogical-impulse-microtex-git eon-ii-venv jq kirigami libnotify libpulse libxkbcommon mesa \
+      nodejs pipewire pipewire-pulse pkgconf python-gobject qt6-5compat qt6-imageformats \
+      qt6-multimedia qt6-positioning qt6-quicktimeline qt6-svg qt6-virtualkeyboard qt6-wayland \
+      seatd syntax-highlighting ttf-dejavu wayland wayland-protocols wireplumber wl-clipboard && \
+    mkdir -p /usr/share/wayland-sessions && pacman -Scc --noconfirm && rm -rf /tmp/*
+
+FROM runtime AS quickshell
+RUN pacman -Sy --noconfirm --needed cli11 cmake ninja qt6-shadertools spirv-tools vulkan-headers && \
+    useradd -m builder
+WORKDIR /home/builder
+COPY --chown=builder:builder sdata/dist-arch/illogical-impulse-quickshell-git/PKGBUILD \
+    sdata/dist-arch/illogical-impulse-quickshell-git/*.hook \
+    sdata/dist-arch/illogical-impulse-quickshell-git/*.patch ./
+USER builder
+RUN CMAKE_BUILD_PARALLEL_LEVEL=4 makepkg --noconfirm
+
+FROM runtime AS compositor
+WORKDIR /build
+COPY sdata/dist-arch/illogical-impulse-hyprland/build-compositor.sh sdata/dist-arch/illogical-impulse-hyprland/closed-toplevel.patch ./
+RUN pacman -Sy --noconfirm --needed clang cmake glaze hyprland-protocols hyprwayland-scanner ninja xorgproto && \
+    bash build-compositor.sh && strip build/Hyprland
+
+FROM runtime
+COPY --from=quickshell /home/builder/*.pkg.tar.zst /tmp/
+RUN pacman -U --noconfirm /tmp/*.pkg.tar.zst && rm /tmp/*.pkg.tar.zst
+COPY --from=compositor /build/build/Hyprland /usr/bin/Hyprland

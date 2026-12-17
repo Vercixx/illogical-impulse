@@ -18,29 +18,35 @@ Item { // Window
     property var scale
     property bool restrictToWorkspace: true
     property real widthRatio: {
+        if (!widgetMonitor || !monitorData)
+            return 1;
         const widgetWidth = widgetMonitor.transform & 1 ? widgetMonitor.height : widgetMonitor.width;
         const monitorWidth = monitorData.transform & 1 ? monitorData.height : monitorData.width;
         return (widgetWidth * monitorData.scale) / (monitorWidth * widgetMonitor.scale);
     }
     property real heightRatio: {
+        if (!widgetMonitor || !monitorData)
+            return 1;
         const widgetHeight = widgetMonitor.transform & 1 ? widgetMonitor.width : widgetMonitor.height;
         const monitorHeight = monitorData.transform & 1 ? monitorData.width : monitorData.height;
         return (widgetHeight * monitorData.scale) / (monitorHeight * widgetMonitor.scale);
     }
     property real initX: {
+        if (!windowData || !monitorData) return 0;
         return Math.max((windowData?.at[0] - (monitorData?.x ?? 0) - monitorData?.reserved[0]) * widthRatio * root.scale, 0) + xOffset;
     }
 
     property real initY: {
+        if (!windowData || !monitorData) return 0;
         return Math.max((windowData?.at[1] - (monitorData?.y ?? 0) - monitorData?.reserved[1]) * heightRatio * root.scale, 0) + yOffset;
     }
     property real xOffset: 0
     property real yOffset: 0
     property var widgetMonitor
-    property int widgetMonitorId: widgetMonitor.id
+    property int widgetMonitorId: widgetMonitor?.id ?? -1
 
-    property var targetWindowWidth: windowData?.size[0] * scale * widthRatio
-    property var targetWindowHeight: windowData?.size[1] * scale * heightRatio
+    property var targetWindowWidth: (windowData?.size[0] ?? 0) * scale * widthRatio
+    property var targetWindowHeight: (windowData?.size[1] ?? 0) * scale * heightRatio
     property bool hovered: false
     property bool pressed: false
 
@@ -58,7 +64,7 @@ Item { // Window
     y: initY
     width: targetWindowWidth
     height: targetWindowHeight
-    opacity: windowData.monitor == widgetMonitorId ? 1 : 0.4
+    opacity: windowData?.monitor == widgetMonitorId ? 1 : 0.4
 
     property real topLeftRadius
     property real topRightRadius
@@ -90,11 +96,36 @@ Item { // Window
         animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
     }
 
-    ScreencopyView {
+    Loader {
         id: windowPreview
         anchors.fill: parent
-        captureSource: GlobalStates.overviewOpen ? root.toplevel : null
-        live: true
+        active: false
+        // ScreencopyView initializes its buffers from the window's scene graph on creation.
+        Connections {
+            target: windowPreview.active ? null : root.Window.window
+            function onFrameSwapped() {
+                windowPreview.active = true;
+            }
+        }
+        // Hyprland can reject a frame when a resize changes the buffer constraints mid-capture.
+        Timer {
+            interval: 750
+            running: GlobalStates.overviewOpen && !!root.toplevel
+            onTriggered: {
+                if (windowPreview.item && !windowPreview.item.hasContent) {
+                    windowPreview.active = false;
+                    windowPreview.active = true;
+                }
+            }
+        }
+        sourceComponent: ScreencopyView {
+            captureSource: GlobalStates.overviewOpen ? root.toplevel : null
+            live: true
+        }
+    }
+
+    Item {
+        anchors.fill: parent
 
         // Color overlay for interactions
         Rectangle {

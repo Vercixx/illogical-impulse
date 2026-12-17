@@ -1,0 +1,208 @@
+name: Run tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shell-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Prepare container runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [[ -f /etc/apparmor.d/bwrap-userns-restrict ]] && sudo grep -q '^bwrap ' /sys/kernel/security/apparmor/profiles; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          fi
+      - name: Restore image cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: image-cache
+        with:
+          path: ${{ runner.temp }}/ii-shell-image.tar
+          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile', 'sdata/dist-arch/illogical-impulse-hyprland/*', 'sdata/dist-arch/illogical-impulse-quickshell-git/*') }}
+      - name: Load or build container image
+        run: |
+          if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then
+            podman load -i "$RUNNER_TEMP/ii-shell-image.tar"
+          else
+            podman build -t localhost/ii-shell-tests:local -f tests/Containerfile .
+            podman save -o "$RUNNER_TEMP/ii-shell-image.tar" localhost/ii-shell-tests:local
+          fi
+      - name: Save image cache
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/ii-shell-image.tar
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      - name: Update container packages
+        run: |
+          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore hyprland --ignore illogical-impulse-quickshell-git\n' |
+            podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
+      - name: Run unit tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/ii-results"
+          podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" --network=none \
+            --security-opt seccomp=unconfined --security-opt unmask=ALL \
+            --volume "$GITHUB_WORKSPACE:/work:ro" --volume "$RUNNER_TEMP/ii-results:/results:rw" \
+            --workdir /work localhost/ii-shell-tests:local \
+            python3 -B tests/run.py --suite unit --artifacts /results
+      - name: Upload results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shell-unit-results
+          path: ${{ runner.temp }}/ii-results/
+          retention-days: 7
+
+  graphics:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Stress-testing
+            suite: all
+            artifact: shell-graphics-results
+          - name: OpenGL rendering
+            suite: render
+            artifact: shell-render-results
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    if: github.event_name != 'schedule'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Prepare VKMS and container
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [[ -f /etc/apparmor.d/bwrap-userns-restrict ]] && sudo grep -q '^bwrap ' /sys/kernel/security/apparmor/profiles; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          fi
+          sudo modprobe vkms
+          for card in /sys/class/drm/card[0-9]*; do
+            if [[ $(readlink -f "$card/device") == */vkms || $(readlink -f "$card/device/driver") == */vkms ]]; then
+              sudo chmod a+rw "/dev/dri/${card##*/}"
+            fi
+          done
+      - name: Restore image cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: image-cache
+        with:
+          path: ${{ runner.temp }}/ii-shell-image.tar
+          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile', 'sdata/dist-arch/illogical-impulse-hyprland/*', 'sdata/dist-arch/illogical-impulse-quickshell-git/*') }}
+      - name: Load or build container image
+        run: |
+          if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then
+            podman load -i "$RUNNER_TEMP/ii-shell-image.tar"
+          else
+            podman build -t localhost/ii-shell-tests:local -f tests/Containerfile .
+            podman save -o "$RUNNER_TEMP/ii-shell-image.tar" localhost/ii-shell-tests:local
+          fi
+      - name: Save image cache
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/ii-shell-image.tar
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      - name: Update container packages
+        run: |
+          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore hyprland --ignore illogical-impulse-quickshell-git\n' |
+            podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
+      - name: Run tests
+        run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh --suite "${{ matrix.suite }}"
+      - name: Upload results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/ii-results/
+          retention-days: 7
+
+  soak:
+    name: Nightly soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 145
+    if: github.event_name == 'schedule'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Prepare VKMS and container
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [[ -f /etc/apparmor.d/bwrap-userns-restrict ]] && sudo grep -q '^bwrap ' /sys/kernel/security/apparmor/profiles; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          fi
+          sudo modprobe vkms
+          for card in /sys/class/drm/card[0-9]*; do
+            if [[ $(readlink -f "$card/device") == */vkms || $(readlink -f "$card/device/driver") == */vkms ]]; then
+              sudo chmod a+rw "/dev/dri/${card##*/}"
+            fi
+          done
+      - name: Restore image cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: image-cache
+        with:
+          path: ${{ runner.temp }}/ii-shell-image.tar
+          key: ii-shell-image-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/Containerfile', 'sdata/dist-arch/illogical-impulse-hyprland/*', 'sdata/dist-arch/illogical-impulse-quickshell-git/*') }}
+      - name: Load or build container image
+        run: |
+          if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then
+            podman load -i "$RUNNER_TEMP/ii-shell-image.tar"
+          else
+            podman build -t localhost/ii-shell-tests:local -f tests/Containerfile .
+            podman save -o "$RUNNER_TEMP/ii-shell-image.tar" localhost/ii-shell-tests:local
+          fi
+      - name: Save image cache
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/ii-shell-image.tar
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      - name: Update container packages
+        run: |
+          printf 'FROM localhost/ii-shell-tests:local\nRUN pacman -Syu --noconfirm --ignore hyprland --ignore illogical-impulse-quickshell-git\n' |
+            podman build --no-cache --pull=never -t localhost/ii-shell-tests:local -f - .
+      - name: Run tests
+        run: II_TEST_RESULTS="$RUNNER_TEMP/ii-results" tests/container.sh --case soak --seed "$(date -u +%s)" --soak-seconds 5400
+      - name: Upload results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shell-soak-results
+          path: ${{ runner.temp }}/ii-results/
+          retention-days: 7

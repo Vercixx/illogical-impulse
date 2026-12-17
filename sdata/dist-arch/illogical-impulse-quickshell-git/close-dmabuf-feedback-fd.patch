@@ -1,0 +1,11 @@
+diff --git a/src/wayland/buffer/dmabuf.cpp b/src/wayland/buffer/dmabuf.cpp
+--- a/src/wayland/buffer/dmabuf.cpp
++++ b/src/wayland/buffer/dmabuf.cpp
+@@ -176,6 +176,7 @@
+ 	this->formatTableSize = size;
+ 
+ 	this->formatTable = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
++	close(fd);
+ 
+ 	if (this->formatTable == MAP_FAILED) {
+ 		this->formatTable = nullptr;
