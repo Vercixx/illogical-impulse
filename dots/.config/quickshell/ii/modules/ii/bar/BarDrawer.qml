@@ -97,8 +97,8 @@ Item {
             id: bodyItem
             readonly property Item testControls: controlsSlot.item
             readonly property bool showInfo: root.infoWhenPinned || !root.showControls
-            implicitWidth: Math.max(showInfo ? infoSlot.width : 0, controlsSlot.width)
-            implicitHeight: controlsSlot.y + controlsSlot.height
+            implicitWidth: Math.max(showInfo ? infoSlot.width : 0, controlsSlot.active ? controlsSlot.width : 0)
+            implicitHeight: controlsSlot.active ? controlsSlot.y + controlsSlot.height : infoSlot.height
 
             Item {
                 id: infoSlot

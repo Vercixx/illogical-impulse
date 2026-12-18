@@ -183,6 +183,18 @@ PanelWindow {
             win.previousOvershoot = -1;
             other.dismiss();
         } }
+        PauseAnimation { duration: 100 }
+        ScriptAction { script: {
+            win.check(!other.open && card.progress > 0 && card.testControls, "Expected a closing drawer with controls");
+            other.hoverShown = true;
+        } }
+        PauseAnimation { duration: 600 }
+        ScriptAction { script: {
+            win.check(other.open && !card.testControls && card.width === other.contentItem.implicitWidth + 2 * card.pad
+                && card.height === other.contentItem.implicitHeight + 2 * card.pad,
+                "Reopening on hover must size the drawer to the preview alone");
+            other.dismiss();
+        } }
         PauseAnimation { duration: 500 }
         ScriptAction { script: {
             drawer.hoverShown = true;
