@@ -4,8 +4,16 @@ local home_dir = os.getenv("HOME")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
 -- Applications
-local xdg_data_dirs_old = os.getenv("XDG_DATA_DIRS") or ""
-hl.env("XDG_DATA_DIRS", home_dir .. "/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:" .. xdg_data_dirs_old)
+local defaults = home_dir .. "/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
+local inherited = os.getenv("XDG_DATA_DIRS") or ""
+local dirs, seen = {}, {}
+for dir in (defaults .. ":" .. inherited):gmatch("[^:]+") do
+    if not seen[dir] then
+        seen[dir] = true
+        dirs[#dirs + 1] = dir
+    end
+end
+hl.env("XDG_DATA_DIRS", table.concat(dirs, ":"))
 
 -- Themes
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
