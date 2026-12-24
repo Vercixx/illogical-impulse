@@ -11,21 +11,24 @@ Loader {
     visible: active
 
     function abbreviateLayoutCode(fullCode) {
-    return fullCode.split(':').map(layout => {
+        return fullCode.split(':').map(layout => {
             const baseLayout = layout.split('-')[0];
             return baseLayout.slice(0, 4);
         }).join('\n');
     }
 
-    sourceComponent: Item {
-        implicitWidth: root.vertical ? null : layoutCodeText.implicitWidth
-        implicitHeight: root.vertical ? layoutCodeText.implicitHeight : null
+    sourceComponent: RippleButton {
+        implicitWidth: Math.max(26, layoutCodeText.implicitWidth + 4)
+        implicitHeight: Math.max(26, layoutCodeText.implicitHeight)
+        padding: 0
+        Accessible.name: HyprlandXkb.currentLayoutName
+        onClicked: HyprlandXkb.next()
+        StyledToolTip { text: HyprlandXkb.currentLayoutName }
 
-        StyledText {
+        contentItem: StyledText {
             id: layoutCodeText
-            anchors.centerIn: parent
             horizontalAlignment: Text.AlignHCenter
-            text: abbreviateLayoutCode(HyprlandXkb.currentLayoutCode)
+            text: root.abbreviateLayoutCode(HyprlandXkb.currentLayoutCode)
             font.pixelSize: text.includes("\n") ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.small
             color: root.color
             animateChange: true

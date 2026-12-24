@@ -48,7 +48,7 @@ hl.config({
 LOG_LIMIT = 4 * 1024 * 1024
 QML_ERROR = re.compile(
     r"TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|: Error:|Cannot assign|Unable to assign|"
-    r"Binding loop detected|Cannot anchor|failed to load configuration|Failed to deserialize json:", re.I)
+    r"Binding loop detected|Cannot anchor|is not a type|failed to load configuration|Failed to deserialize json:", re.I)
 
 
 def check_qml(case, directory):

@@ -191,7 +191,7 @@ MouseArea {
                     root.context.resetClearTimer();
                 }
 
-                layer.enabled: true
+                layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
                 layer.effect: OpacityMask {
                     maskSource: Rectangle {
                         width: passwordBox.width - 8
@@ -278,24 +278,29 @@ MouseArea {
         visible: opacity > 0
 
         // Keyboard layout (Xkb)
-        Row {
-            Layout.leftMargin: 10
-            Layout.rightMargin: 6
-            Layout.fillHeight: true
-            spacing: 8
-
-            MaterialSymbol {
-                anchors.verticalCenter: parent.verticalCenter
-                fill: 1
-                text: "keyboard_alt"
-                iconSize: Appearance.font.pixelSize.huge
-                color: Appearance.colors.colOnSurfaceVariant
+        ToolbarButton {
+            focusPolicy: Qt.NoFocus
+            Accessible.name: HyprlandXkb.currentLayoutName
+            pointingHandCursor: HyprlandXkb.layoutCodes.length > 1
+            onClicked: {
+                HyprlandXkb.next();
+                root.forceFieldFocus();
             }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: HyprlandXkb.currentLayoutCode
-                color: Appearance.colors.colOnSurfaceVariant
-                animateChange: true
+            contentItem: Row {
+                spacing: 8
+                MaterialSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    fill: 1
+                    text: "keyboard_alt"
+                    iconSize: Appearance.font.pixelSize.huge
+                    color: Appearance.colors.colOnSurfaceVariant
+                }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: HyprlandXkb.currentLayoutCode
+                    color: Appearance.colors.colOnSurfaceVariant
+                    animateChange: true
+                }
             }
         }
 

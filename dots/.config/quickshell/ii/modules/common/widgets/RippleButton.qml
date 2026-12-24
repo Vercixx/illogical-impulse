@@ -141,7 +141,7 @@ Button {
             animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
         }
 
-        layer.enabled: true
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: buttonBackground.width

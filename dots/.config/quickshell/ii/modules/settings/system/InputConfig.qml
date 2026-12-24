@@ -8,6 +8,8 @@ import qs.modules.common.widgets
 ContentPage {
     forceWidth: true
 
+    KeyboardLayouts {}
+
     ContentSection {
         icon: "mouse"
         title: Translation.tr("Mouse")

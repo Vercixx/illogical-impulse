@@ -33,7 +33,8 @@ class HarnessTests(unittest.TestCase):
             check_qml("restart", path)
             with self.assertRaisesRegex(AssertionError, "deserialize"):
                 check_qml("panels", path)
-            for message in ("Binding loop detected", "Unable to assign double to int", "ReferenceError: windowData"):
+            for message in ("Binding loop detected", "Unable to assign double to int", "ReferenceError: windowData",
+                            "WARN scene: @modules/settings/system/InputConfig.qml[11:5]: KeyboardLayouts is not a type"):
                 with self.subTest(message=message):
                     (path / "settings.log").write_text(message)
                     with self.assertRaisesRegex(AssertionError, "settings.log"):

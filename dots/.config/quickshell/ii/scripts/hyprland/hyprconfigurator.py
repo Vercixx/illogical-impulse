@@ -103,6 +103,13 @@ def edit_hyprland_config(file_path, set_args, reset_args):
                     new_lines[-1] += '\n'
                 new_lines.append(generate_config_line(key, value))
                 
+    write_config(file_path, new_lines)
+    for key in reset_set:
+        print(f"Removed '{key}' from '{file_path}'")
+    for key, value in set_dict.items():
+        print(f"Updated '{file_path}' with {generate_config_line(key, value).strip()}")
+
+def write_config(file_path, new_lines):
     dir_name = os.path.dirname(os.path.abspath(file_path))
     os.makedirs(dir_name, exist_ok=True)
     temp_path = None
@@ -117,16 +124,10 @@ def edit_hyprland_config(file_path, set_args, reset_args):
             os.chmod(temp_path, 0o644)
             
         os.replace(temp_path, file_path)
-    except Exception as e:
+    except Exception:
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
-        print(f"Error saving file: {e}")
-        return
-        
-    for key in reset_set:
-        print(f"Removed '{key}' from '{file_path}'")
-    for key, value in set_dict.items():
-        print(f"Updated '{file_path}' with {generate_config_line(key, value).strip()}")
+        raise
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Edit a Hyprland config file. Subkeys use colon (:) for nesting. "

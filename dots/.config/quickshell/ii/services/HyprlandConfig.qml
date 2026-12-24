@@ -25,7 +25,9 @@ Singleton {
 
     property var settingsValues: ({})
     property list<var> conflicts: []
-    readonly property list<var> pendingConflicts: conflicts.filter(c => !Config.options.hyprland.keptSettingsConflicts.includes(`${c.key}=${c.fileValue}`))
+    // Layouts, variants and switching options must be edited together.
+    readonly property list<var> pendingConflicts: conflicts.filter(c => !["input:kb_layout", "input:kb_variant", "input:kb_options"].includes(c.key)
+        && !Config.options.hyprland.keptSettingsConflicts.includes(`${c.key}=${c.fileValue}`))
 
     // if shell.lua was just created, there's a huge chance hyprland won't load it
     // unless u do a force reload. this does exactly that

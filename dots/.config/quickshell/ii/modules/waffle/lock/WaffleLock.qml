@@ -316,6 +316,29 @@ LockScreen {
                         }
                     }
 
+                    WButton {
+                        visible: HyprlandXkb.layoutCodes.length > 1
+                        Layout.minimumWidth: 36
+                        Layout.maximumWidth: 100
+                        Layout.fillHeight: true
+                        Layout.rightMargin: 4
+                        focusPolicy: Qt.NoFocus
+                        Accessible.name: HyprlandXkb.currentLayoutName
+                        horizontalPadding: 5
+                        verticalPadding: 0
+                        contentItem: WText {
+                            text: HyprlandXkb.currentLayoutCode.toUpperCase()
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            color: Looks.darkColors.fg
+                        }
+                        colBackgroundHover: Looks.darkColors.bg2Hover
+                        onClicked: {
+                            HyprlandXkb.next();
+                            passwordInput.forceActiveFocus();
+                        }
+                    }
+
                     PasswordBoxButton {
                         id: passwordVisibilityButton
                         property bool passwordVisible: false
@@ -344,7 +367,7 @@ LockScreen {
                 color: passwordInput.focus ? Looks.colors.accent : Looks.applyContentTransparency(Looks.darkColors.bg2Border)
             }
 
-            layer.enabled: true
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: passwordInputWrapper.width

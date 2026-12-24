@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.waffle.looks
@@ -70,6 +71,16 @@ Rectangle {
             sourceComponent: WidgetsButton {}
         }
         Tray {}
+        BarButton {
+            visible: HyprlandXkb.layoutCodes.length > 1
+            Layout.maximumWidth: 120
+            Accessible.name: HyprlandXkb.currentLayoutName
+            onClicked: HyprlandXkb.next()
+            contentItem: WText {
+                text: HyprlandXkb.currentLayoutCode.toUpperCase()
+                elide: Text.ElideRight
+            }
+        }
         UpdatesButton {}
         SystemButton {}
         TimeButton {}
